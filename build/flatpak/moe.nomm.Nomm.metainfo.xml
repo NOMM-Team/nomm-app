@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component type="desktop-application">
   <id>moe.nomm.Nomm</id>
-  <name>Nomm</name>
+  <name>NOMM</name>
   <summary>Modern Linux-First Mod Manager</summary>
-  <metadata_license>CC0-1.0</metadata_license>
+  <metadata_license>GPL-3.0</metadata_license>
   <project_license>GPL-3.0</project_license>
   <description>
-    <p>NOMM is a stupid simple, super clean "native" (as in it runs on Linux without having to use translation
-    tools...) mod manager for Linux. The goal here is to keep the setup really simple for users like
-    me who don't need the super advanced/complex features. Just a few clicks on a clean, modern interface,
-    and you're done :)</p>
-    <p>Don't expect NOMM to manage mods for something like Skyrim. There are specific tools for that
-    (see NaK or Jackify).</p>
-    <p>Instead, think of NOMM as more of a general purpose tool for most games that just need you to
-    point to a directory and extract some mod archives.</p>
+    <p>Simple, clean and modern native mod manager for Linux.</p>
+    <p>We currently support Steam, Epic and GOG (via Heroic), Nexus, GameBanana and Switch emulation.</p>
+    <p>Our commitments:</p>
+    <ul>
+      <li>Keep it stupid simple</li>
+      <li>Keep it as agnostic as possible</li>
+      <li>Always stay Free and Open Source</li>
+    </ul>
   </description>
   <developer id="moe.nomm">
     <name>NOMM Team</name>
@@ -22,13 +22,24 @@
   <url type="homepage">https://nomm.moe</url>
   <url type="bugtracker">https://github.com/nomm-team/nomm-app/issues</url>
   <url type="translate">https://crowdin.com/project/nomm</url>
+  <url type="contact">https://discord.gg/FA8YunyAaR</url>
   <url type="vcs-browser">https://github.com/nomm-team/nomm-app</url>
   <screenshots>
     <screenshot type="default">
-      <image type="source">https://i.imgur.com/hg6wNFQ.jpeg</image>
+      <caption>NOMM Library window</caption>
+      <image type="source">https://nomm.moe/screenshot_page/library.png</image>
     </screenshot>
     <screenshot>
-      <image type="source">https://i.imgur.com/JouzFj2.png</image>
+      <caption>Mods tab where you can enable/disable mods</caption>
+      <image type="source">https://nomm.moe/screenshot_page/mod_tab.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Mod browser that lets users browse mods from different platforms</caption>
+      <image type="source">https://nomm.moe/screenshot_page/mod_browser.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Game configuration builder that lets users add their own mod support</caption>
+      <image type="source">https://nomm.moe/screenshot_page/configuration_builder.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -36,6 +47,24 @@
     <color type="primary" scheme_preference="dark">#374955</color>
   </branding>
   <releases>
+    <release type="stable" version="0.16.0" date="2026-11-30T00:00:00Z">
+      <description>
+        <p>Release bites</p>
+        <ul>
+          <li>Feature: Can now browse for mods within NOMM. For Nexus, mods can be browsed but not downloaded.
+          For Gamebanana, mods can be directly downloaded from the mod browser.</li>
+          <li>UI: Mod browser is now accessible from the game welcome box, but also from the little "store"
+          icon in the mod tab action bar.</li>
+          <li>Feature: Revamp of game integrations layout in the configuration builder (more integrations
+          coming soon! - Thunderstore &amp; Mod.io)</li>
+          <li>Feature: It is now possible to add gamebanana IDs to game configurations in the configuration
+          builder</li>
+          <li>Flatpak: Updated metainfo description and screenshots</li>
+          <li>Known issue: Gamebanana mod browser infinite scroll breaks with adult mods filter active</li>
+        </ul>
+      </description>
+      <url>https://github.com/nomm-team/nomm-app/releases/0.16.0</url>
+    </release>
     <release type="stable" version="0.15.2" date="2026-11-26T00:00:00Z">
       <description>
         <p>Release bites</p>
@@ -110,15 +139,6 @@
         </ul>
       </description>
       <url>https://github.com/nomm-team/nomm-app/releases/0.14.2</url>
-    </release>
-    <release type="stable" version="0.14.1" date="2026-10-02T00:00:00Z">
-      <description>
-        <p>Release bites</p>
-        <ul>
-          <li>Fix: Issue with permissions for custom staging/download paths</li>
-        </ul>
-      </description>
-      <url>https://github.com/nomm-team/nomm-app/releases/0.14.1</url>
     </release>
   </releases>
   <content_rating type="oars-1.1">
