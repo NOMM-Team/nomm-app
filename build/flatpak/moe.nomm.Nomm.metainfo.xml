@@ -36,6 +36,23 @@
     <color type="primary" scheme_preference="dark">#374955</color>
   </branding>
   <releases>
+    <release type="stable" version="0.16.0" date="2026-11-26T00:00:00Z">
+      <description>
+        <p>Release bites</p>
+        <ul>
+          <li>Feature: Can now browse for mods within NOMM. For Nexus, mods can be browsed but not downloaded.
+          For Gamebanana, mods can be directly downloaded from the mod browser.</li>
+          <li>UI: Mod browser is now accessible from the game welcome box, but also from the little "store"
+          icon in the mod tab action bar.</li>
+          <li>Feature: Revamp of game integrations layout in the configuration builder (more integrations
+          coming soon! - Thunderstore &amp; Mod.io)</li>
+          <li>Feature: It is now possible to add gamebanana IDs to game configurations in the configuration
+          builder</li>
+          <li>Known issue: Gamebanana mod browser infinite scroll breaks with adult mods filter active</li>
+        </ul>
+      </description>
+      <url>https://github.com/nomm-team/nomm-app/releases/0.16.0</url>
+    </release>
     <release type="stable" version="0.15.2" date="2026-11-26T00:00:00Z">
       <description>
         <p>Release bites</p>
@@ -110,15 +127,6 @@
         </ul>
       </description>
       <url>https://github.com/nomm-team/nomm-app/releases/0.14.2</url>
-    </release>
-    <release type="stable" version="0.14.1" date="2026-10-02T00:00:00Z">
-      <description>
-        <p>Release bites</p>
-        <ul>
-          <li>Fix: Issue with permissions for custom staging/download paths</li>
-        </ul>
-      </description>
-      <url>https://github.com/nomm-team/nomm-app/releases/0.14.1</url>
     </release>
   </releases>
   <content_rating type="oars-1.1">
