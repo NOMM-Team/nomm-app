@@ -14,7 +14,7 @@ from nomm.gui.ui_builders import create_icon_button
 from nomm.core.tools import format_count, format_relative_date, parse_iso_timestamp
 from nomm.core.user_config import load_user_config, update_user_config, CACHE_DIR
 from nomm.core.mod_manager import load_downloaded_mod_ids
-from nomm.platforms.nexus import search_nexus_mods, get_nexus_first_mod_date
+from nomm.platforms.nexus import search_nexus_mods, get_nexus_first_mod_date, get_nexus_categories
 from nomm.platforms.gamebanana import (search_gamebanana_mods, get_gamebanana_first_mod_date, _build_gamebanana_protocol_url)
 _ = gettext.gettext
 
@@ -72,6 +72,9 @@ class BaseModProvider:
         raise NotImplementedError
 
     def get_first_mod_date(self) -> float:
+        raise NotImplementedError
+
+    def get_categories(self) -> list[str]:
         raise NotImplementedError
 
 
@@ -138,6 +141,19 @@ class NexusModProvider(BaseModProvider):
             updated_range=(first_mod_date, time.time()),
             include_adult=False,
         )
+
+    def get_categories(self) -> list[str]:
+        game_domain = self.game_info.get("nexus_id")
+        if not game_domain:
+            return ["All Categories"]
+
+        fetched = get_nexus_categories(headers=self.headers, game_domain=game_domain)
+
+        categories = ["All Categories"]
+        for cat in fetched:
+            if cat and cat != "All Categories" and cat not in categories:
+                categories.append(cat)
+        return categories
 
 
 class GameBananaModProvider(BaseModProvider):
@@ -272,6 +288,9 @@ class StoreProvider(BaseModProvider):
     def get_first_mod_date(self) -> float:
         return 1420070400  # Jan 1, 2015
 
+    def get_categories(self) -> list[str]:
+        return ["All Categories"]
+
 
 class DualRangeSlider(Gtk.Box):
     """A custom GTK4 slider widget featuring two points (low and high thumbs)."""
@@ -280,14 +299,14 @@ class DualRangeSlider(Gtk.Box):
     }
 
     def __init__(self, min_val: float, max_val: float):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.min_val = min_val
         self.max_val = max_val
         self.low_val = min_val
         self.high_val = max_val
 
         self.drawing_area = Gtk.DrawingArea()
-        self.drawing_area.set_size_request(220, 36)
+        self.drawing_area.set_size_request(220, 22)
         self.drawing_area.set_hexpand(True)
         self.drawing_area.set_draw_func(self.on_draw)
 
@@ -790,6 +809,26 @@ class StoreView(Gtk.Box):
 
         self.stack.add_named(browse_box, "browse")
 
+    def set_categories(self, categories: list[str]):
+        cleaned: list[str] = ["All Categories"]
+        for cat in categories or []:
+            name = (cat or "").strip()
+            if name and name != "All Categories" and name not in cleaned:
+                cleaned.append(name)
+
+        selected_idx = self.pop_category_row.get_selected()
+        current_label = (
+            self.categories_model.get_string(selected_idx)
+            if 0 <= selected_idx < self.categories_model.get_n_items()
+            else "All Categories"
+        )
+
+        self.categories_model.splice(0, self.categories_model.get_n_items(), cleaned)
+
+        new_idx = cleaned.index(current_label) if current_label in cleaned else 0
+        self.category_row.set_selected(new_idx)
+        self.pop_category_row.set_selected(new_idx)
+
     def execute_search(self, from_compact: bool = False):
         if not from_compact:
             # One-time copy from the initial search page to the browse header
@@ -1291,7 +1330,8 @@ class ModBrowserWindow(Adw.Window):
             view = StoreView(provider, self.game_info, downloaded_mod_ids=downloaded_mod_ids)
             self.content_stack.add_named(view, store_name)
             self.store_views[store_name] = view
-
+        for store_name, view in self.store_views.items():
+            self._load_store_categories_async(store_name, view)
         if not self.stores:
             empty_box = Adw.StatusPage(
                 icon_name="dialog-warning-symbolic",
@@ -1354,6 +1394,21 @@ class ModBrowserWindow(Adw.Window):
         self.set_content(split_view)
 
         store_list_box.select_row(store_list_box.get_row_at_index(0))
+
+    def _load_store_categories_async(self, store_name: str, view: StoreView):
+        def _worker():
+            try:
+                categories = view.provider.get_categories()
+            except Exception as e:
+                print(f"Failed to load categories for {store_name}: {e}")
+                categories = ["All Categories"]
+            GLib.idle_add(self._apply_store_categories, view, categories)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_store_categories(self, view: StoreView, categories: list[str]):
+        view.set_categories(categories)
+        return False
 
     @staticmethod
     def _build_supported_stores(

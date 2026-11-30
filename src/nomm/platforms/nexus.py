@@ -583,55 +583,37 @@ def search_nexus_mods(
         return []
 
 
-def get_nexus_categories(headers: dict, game_id: int | str | None = None, include_global: bool = False) -> list[str]:
+def get_nexus_categories(
+    headers: dict | None = None,
+    game_domain: str | None = None,
+) -> list[str]:
     """
-    Fetches category names for a Nexus game via the v2 GraphQL API.
+    Fetches mod category names for a Nexus game domain via the v1 REST API.
     """
-
-    graphql_query = """
-    query GetGameCategories($gameId: Int, $global: Boolean) {
-        categories(gameId: $gameId, global: $global) {
-            id
-            name
-        }
-    }
-    """
-
-    parsed_game_id: int | None = None
-    if game_id is not None and str(game_id).strip().isdigit():
-        parsed_game_id = int(str(game_id).strip())
-
-    if parsed_game_id is None and not include_global:
+    domain = (game_domain or "").strip().lower()
+    if not domain:
         return []
 
-    variables = {
-        "gameId": parsed_game_id,
-        "global": include_global,
-    }
+    req_headers = {k: v for k, v in (headers or {}).items() if k.lower() != "content-type"}
+    if not any(k.lower() == "apikey" and v for k, v in req_headers.items()):
+        api_key = (load_user_config().get("nexus_api_key") or "").strip()
+        if not api_key:
+            print("Nexus categories request skipped: missing nexus_api_key in user_config")
+            return []
+        req_headers["apikey"] = api_key
 
-    nexus_headers = headers.copy()
-    nexus_headers["Content-Type"] = "application/json"
+    url = f"https://api.nexusmods.com/v1/games/{domain}.json"
 
     try:
-        response = requests.post(
-            NEXUS_GRAPHQL_URL,
-            json={"query": graphql_query, "variables": variables},
-            headers=nexus_headers,
-            timeout=15,
-            allow_redirects=True,
-        )
+        response = requests.get(url, headers=req_headers, timeout=15)
         response.raise_for_status()
+        payload = response.json() or {}
 
-        data = response.json()
-        if "errors" in data:
-            print(f"GraphQL Errors: {data['errors']}")
-            return []
-
-        categories = (data.get("data") or {}).get("categories") or []
-
+        # Skip first item in the list because it's just the name of the game
+        raw_categories = payload.get("categories")[1:] or []
         names: list[str] = []
         seen: set[str] = set()
-        for cat in categories:
+        for cat in raw_categories:
             name = (cat.get("name") or "").strip()
             if name and name not in seen:
                 seen.add(name)
