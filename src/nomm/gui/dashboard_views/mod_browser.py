@@ -280,14 +280,14 @@ class DualRangeSlider(Gtk.Box):
     }
 
     def __init__(self, min_val: float, max_val: float):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.min_val = min_val
         self.max_val = max_val
         self.low_val = min_val
         self.high_val = max_val
 
         self.drawing_area = Gtk.DrawingArea()
-        self.drawing_area.set_size_request(220, 36)
+        self.drawing_area.set_size_request(220, 22)
         self.drawing_area.set_hexpand(True)
         self.drawing_area.set_draw_func(self.on_draw)
 
