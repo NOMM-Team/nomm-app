@@ -25,10 +25,16 @@
   <url type="vcs-browser">https://github.com/nomm-team/nomm-app</url>
   <screenshots>
     <screenshot type="default">
-      <image type="source">https://i.imgur.com/hg6wNFQ.jpeg</image>
+      <image type="source">https://nomm.moe/screenshot_page/library.png</image>
     </screenshot>
     <screenshot>
-      <image type="source">https://i.imgur.com/JouzFj2.png</image>
+      <image type="source">https://nomm.moe/screenshot_page/mod_tab.png</image>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://nomm.moe/screenshot_page/mod_browser.png</image>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://nomm.moe/screenshot_page/configuration_builder.png</image>
     </screenshot>
   </screenshots>
   <branding>
