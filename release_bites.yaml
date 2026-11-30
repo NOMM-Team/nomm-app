@@ -8,6 +8,7 @@ Description: |-
    * UI: Mod browser is now accessible from the game welcome box, but also from the little "store" icon in the mod tab action bar.
    * Feature: Revamp of game integrations layout in the configuration builder (more integrations coming soon! - Thunderstore & Mod.io)
    * Feature: It is now possible to add gamebanana IDs to game configurations in the configuration builder
+   * Flatpak: Updated metainfo description and screenshots
    * Known issue: Gamebanana mod browser infinite scroll breaks with adult mods filter active
 ---
 Version: "0.15.2"
