@@ -6,11 +6,11 @@
   <metadata_license>GPL-3.0</metadata_license>
   <project_license>GPL-3.0</project_license>
   <description>
-    <p>NOMM is a simple, clean and modern native mod manager for Linux.</p>
+    <p>Simple, clean and modern native mod manager for Linux.</p>
     <p>We currently support Steam, Epic and GOG (via Heroic), Nexus, GameBanana and Switch emulation.</p>
     <p>Our commitments:</p>
     <ul>
-      <li>Keep it simple</li>
+      <li>Keep it stupid simple</li>
       <li>Keep it as agnostic as possible</li>
       <li>Always stay Free and Open Source</li>
     </ul>
@@ -26,15 +26,19 @@
   <url type="vcs-browser">https://github.com/nomm-team/nomm-app</url>
   <screenshots>
     <screenshot type="default">
+      <caption>NOMM Library window</caption>
       <image type="source">https://nomm.moe/screenshot_page/library.png</image>
     </screenshot>
     <screenshot>
+      <caption>Mods tab where you can enable/disable mods</caption>
       <image type="source">https://nomm.moe/screenshot_page/mod_tab.png</image>
     </screenshot>
     <screenshot>
+      <caption>Mod browser that lets users browse mods from different platforms</caption>
       <image type="source">https://nomm.moe/screenshot_page/mod_browser.png</image>
     </screenshot>
     <screenshot>
+      <caption>Game configuration builder that lets users add their own mod support</caption>
       <image type="source">https://nomm.moe/screenshot_page/configuration_builder.png</image>
     </screenshot>
   </screenshots>
