@@ -314,11 +314,15 @@ class ConfigurationBuilderWindow(Adw.Window):
         main_box.append(header)
 
         self.game_info_view = self._build_game_info_tab(initial_data or {})
+        self.connections_info_view = self._build_connections_tab(initial_data or {})
         self.modding_info_view = self._build_modding_paths_tab()
         self.utilities_view = self._build_utilities_tab()
 
         self.game_info_page = self.stack.add_titled(self.game_info_view, "game_info", _("Game Info"))
         self.game_info_page.set_icon_name("mat-game-controller-symbolic")
+
+        self.connections_info_page = self.stack.add_titled(self.connections_info_view, "game_info", _("Connections"))
+        self.connections_info_page.set_icon_name("mat-puzzle-symbolic")
 
         self.modding_info_page = self.stack.add_titled(self.modding_info_view, "modding_info", _("Modding Paths"))
         self.modding_info_page.set_icon_name("mat-folder-managed-symbolic")
@@ -393,32 +397,10 @@ class ConfigurationBuilderWindow(Adw.Window):
         self.name_row.set_tooltip_text(_("The full name of the game, as it shows up on game stores. Do NOT remove any numbers, spaces or symbols."))
         preferences_group.add(self.name_row)
 
-        self.steam_id_row = Adw.EntryRow(title=_("Steam App ID"))
-        self.steam_id_row.set_text(str(initial_data.get("steam_id", "")))
-        self.steam_id_row.set_tooltip_text(_("The standard, numerical, Steam app ID. Can be looked up on SteamDB or on the game's store page URL."))
-
-        def _on_steam_id_changed(entry):
-            text = entry.get_text()
-            filtered = "".join(c for c in text if c.isdigit())
-            if text != filtered:
-                entry.set_text(filtered)
-
-        self.steam_id_row.connect("changed", _on_steam_id_changed)
-        preferences_group.add(self.steam_id_row)
-
-        self.steam_folder_row = Adw.EntryRow(title=_("Steam Folder Name"))
+        self.steam_folder_row = Adw.EntryRow(title=_("Game Folder Name"))
         self.steam_folder_row.set_text(str(initial_data.get("steam_folder_name", "")))
-        self.steam_folder_row.set_tooltip_text(_("The Steam folder name that can be seen in the steamapps/common folder"))
+        self.steam_folder_row.set_tooltip_text(_("The game's install folder's name (for ex. in the steamapps/common folder)"))
         preferences_group.add(self.steam_folder_row)
-
-        self.gog_id_row = Adw.EntryRow(title=_("GOG Game ID"))
-        self.gog_id_row.set_text(str(initial_data.get("gog_id", "")))
-        self.gog_id_row.set_tooltip_text(_("The GOG ID of the game, if the game is sold on GOG"))
-        preferences_group.add(self.gog_id_row)
-
-        self.nexus_id_row = Adw.EntryRow(title=_("Nexus ID"))
-        self.nexus_id_row.set_tooltip_text(_("The Nexus ID of the game, if the game has a page on the Nexus Mods platform"))
-        preferences_group.add(self.nexus_id_row)
 
         self.color_row = Adw.ActionRow(title=_("Accent Color"))
         self.color_dialog = Gtk.ColorDialog()
@@ -465,6 +447,56 @@ class ConfigurationBuilderWindow(Adw.Window):
         preferences_group.add(self.manager_link_row)
 
         page_box.append(preferences_group)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_child(page_box)
+        scrolled.set_vexpand(True)
+        return scrolled
+
+    def _build_connections_tab(self, initial_data: dict) -> Gtk.Widget:
+        """Builds the Connections form tab view."""
+        page_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        page_box.set_margin_top(16)
+        page_box.set_margin_bottom(16)
+        page_box.set_margin_start(16)
+        page_box.set_margin_end(16)
+
+        store_group = Adw.PreferencesGroup(
+            title=_("Game Store Information"),
+            description=_("Provide IDs of the game for stores that sell the game"))
+
+        self.steam_id_row = Adw.EntryRow(title=_("Steam App ID"))
+        self.steam_id_row.set_text(str(initial_data.get("steam_id", "")))
+        self.steam_id_row.set_tooltip_text(_("The standard, numerical, Steam app ID. Can be looked up on SteamDB or on the game's store page URL."))
+
+        def _on_steam_id_changed(entry):
+            text = entry.get_text()
+            filtered = "".join(c for c in text if c.isdigit())
+            if text != filtered:
+                entry.set_text(filtered)
+
+        self.steam_id_row.connect("changed", _on_steam_id_changed)
+        store_group.add(self.steam_id_row)
+
+        self.gog_id_row = Adw.EntryRow(title=_("GOG Game ID"))
+        self.gog_id_row.set_text(str(initial_data.get("gog_id", "")))
+        self.gog_id_row.set_tooltip_text(_("The GOG ID of the game, if the game is sold on GOG"))
+        store_group.add(self.gog_id_row)
+
+        mod_platform_group = Adw.PreferencesGroup(
+            title=_("Mod Platform Integrations"),
+            description=_("Provide IDs of the game for platforms that host mods for the game")
+        )
+        self.nexus_id_row = Adw.EntryRow(title=_("Nexus ID"))
+        self.nexus_id_row.set_tooltip_text(_("The Nexus ID of the game, if the game has a page on the Nexus Mods platform.\n"
+                                             "Generally this is a simplified version of the game's name."))
+        mod_platform_group.add(self.nexus_id_row)
+
+        self.gamebanana_id_row = Adw.EntryRow(title=_("GameBanana ID"))
+        self.gamebanana_id_row.set_tooltip_text(_("The numerical GameBanana ID of the game, if the game has a page on the GameBanana platform"))
+        mod_platform_group.add(self.gamebanana_id_row)
+
+        page_box.append(store_group)
+        page_box.append(mod_platform_group)
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_child(page_box)
         scrolled.set_vexpand(True)
@@ -915,6 +947,7 @@ class ConfigurationBuilderWindow(Adw.Window):
         else:
             self.name_row.remove_css_class("error")
 
+        # Modding paths
         modding_paths = []
         child = self.modding_groups_container.get_first_child()
 
@@ -961,6 +994,7 @@ class ConfigurationBuilderWindow(Adw.Window):
 
             child = child.get_next_sibling()
 
+        # Utility groups
         utility_groups = []
         invalid_utility_tab = False
         util_child = self.utility_groups_container.get_first_child()
@@ -1082,10 +1116,11 @@ class ConfigurationBuilderWindow(Adw.Window):
 
         config_data = {
             "name": name_val,
-            "steam_id": self.steam_id_row.get_text().strip(),
             "steam_folder_name": self.steam_folder_row.get_text().strip(),
+            "steam_id": self.steam_id_row.get_text().strip(),
             "gog_id": self.gog_id_row.get_text().strip(),
             "nexus_id": self.nexus_id_row.get_text().strip(),
+            "gamebanana_id": self.gamebanana_id_row.get_text().strip(),
             "accent_colour": hex_color,
             "wiki_link": self.wiki_link_row.get_text().strip(),
             "manager_name": self.manager_name_row.get_text().strip(),
