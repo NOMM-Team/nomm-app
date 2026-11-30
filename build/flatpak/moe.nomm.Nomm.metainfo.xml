@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component type="desktop-application">
   <id>moe.nomm.Nomm</id>
-  <name>Nomm</name>
+  <name>NOMM</name>
   <summary>Modern Linux-First Mod Manager</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0</project_license>
