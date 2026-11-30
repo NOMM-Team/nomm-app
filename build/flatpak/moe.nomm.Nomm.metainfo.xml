@@ -3,18 +3,19 @@
   <id>moe.nomm.Nomm</id>
   <name>NOMM</name>
   <summary>Modern Linux-First Mod Manager</summary>
-  <metadata_license>CC0-1.0</metadata_license>
+  <metadata_license>GPL-3.0</metadata_license>
   <project_license>GPL-3.0</project_license>
   <description>
-    <p>NOMM is a stupid simple, super clean "native" (as in it runs on Linux without having to use translation
-    tools...) mod manager for Linux. The goal here is to keep the setup really simple for users like
-    me who don't need the super advanced/complex features. Just a few clicks on a clean, modern interface,
-    and you're done :)</p>
-    <p>Don't expect NOMM to manage mods for something like Skyrim. There are specific tools for that
-    (see NaK or Jackify).</p>
-    <p>Instead, think of NOMM as more of a general purpose tool for most games that just need you to
-    point to a directory and extract some mod archives.</p>
-  </description>
+  <p>NOMM is a simple, clean and modern native mod manager for Linux.</p>
+  <p>We currently support Steam, Epic and GOG (via Heroic), Nexus, GameBanana and Switch emulation.</p>
+  <p>Our commitments:</p>
+  <ul>
+    <li>Keep it simple</li>
+    <li>Make it as agnostic as possible</li>
+    <li>Always stay FOSS</li>
+  </ul>
+  <p>For more information check out our website, Github or Discord linked below!</p>
+</description>
   <developer id="moe.nomm">
     <name>NOMM Team</name>
   </developer>
