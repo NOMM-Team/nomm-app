@@ -6,15 +6,15 @@
   <metadata_license>GPL-3.0</metadata_license>
   <project_license>GPL-3.0</project_license>
   <description>
-  <p>NOMM is a simple, clean and modern native mod manager for Linux.</p>
-  <p>We currently support Steam, Epic and GOG (via Heroic), Nexus, GameBanana and Switch emulation.</p>
-  <p>Our commitments:</p>
-  <ul>
-    <li>Keep it simple</li>
-    <li>Keep it as agnostic as possible</li>
-    <li>Always stay Free and Open Source</li>
-  </ul>
-</description>
+    <p>NOMM is a simple, clean and modern native mod manager for Linux.</p>
+    <p>We currently support Steam, Epic and GOG (via Heroic), Nexus, GameBanana and Switch emulation.</p>
+    <p>Our commitments:</p>
+    <ul>
+      <li>Keep it simple</li>
+      <li>Keep it as agnostic as possible</li>
+      <li>Always stay Free and Open Source</li>
+    </ul>
+  </description>
   <developer id="moe.nomm">
     <name>NOMM Team</name>
   </developer>
@@ -22,8 +22,8 @@
   <url type="homepage">https://nomm.moe</url>
   <url type="bugtracker">https://github.com/nomm-team/nomm-app/issues</url>
   <url type="translate">https://crowdin.com/project/nomm</url>
-  <url type="vcs-browser">https://github.com/nomm-team/nomm-app</url>
   <url type="contact">https://discord.gg/FA8YunyAaR</url>
+  <url type="vcs-browser">https://github.com/nomm-team/nomm-app</url>
   <screenshots>
     <screenshot type="default">
       <image type="source">https://nomm.moe/screenshot_page/library.png</image>
@@ -55,6 +55,7 @@
           coming soon! - Thunderstore &amp; Mod.io)</li>
           <li>Feature: It is now possible to add gamebanana IDs to game configurations in the configuration
           builder</li>
+          <li>Flatpak: Updated metainfo description and screenshots</li>
           <li>Known issue: Gamebanana mod browser infinite scroll breaks with adult mods filter active</li>
         </ul>
       </description>
