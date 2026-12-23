@@ -155,12 +155,14 @@ def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
     return True
 
 def import_from_archive(source: str, staging_dir: str, game_name: str) -> bool:
+    if not Path(source).exists:
+        print("Tried to import a file that does not exist")
+        return False
+
     with zipfile.ZipFile(source, 'r', zipfile.ZIP_DEFLATED) as zip_archive:
-        is_compatible = ".staging.nomm.yaml" in zip_archive.namelist()
+        if ".staging.nomm.yaml" in zip_archive.namelist():
+            extract_archive(source, staging_dir)
+            return True
 
-    if is_compatible:
-        extract_archive(source, staging_dir)
-    else:
-        print("This archive is not considered as compatible")
-
-    return is_compatible
+    print("This archive is not considered as compatible")
+    return False
