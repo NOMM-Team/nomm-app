@@ -20,6 +20,7 @@ from nomm.gui.ui_builders import create_icon_button, create_icon_row
 from nomm.gui.text_window import TextWindow
 from nomm.gui.dashboard_views.mod_browser import ModBrowserWindow
 from typing import Optional, Callable
+from nomm.core.archive_manager import bundle_current_mods, import_from_archive
 
 _ = gettext.gettext
 ngettext = gettext.ngettext
@@ -96,9 +97,15 @@ class ModsTab(Gtk.Box):
             tooltip=_("Get more mods from available mod platforms"),
             on_click=lambda x: browser.present(),
         )
-        browser_btn.set_hexpand(True)
+
+        import_btn = create_icon_button(icon_name="document-import-ocal-symbolic", tooltip=_("Import an instance from an archive"), on_click=lambda x: self.import_instance())
+
+        export_btn = create_icon_button(icon_name="document-export-ocal-symbolic", tooltip=_("Export your instance to share it with a friend"), on_click=lambda x: self.export_instance())
+        export_btn.set_hexpand(True)
 
         # Add all the buttons
+        self.action_bar.append(export_btn)
+        self.action_bar.append(import_btn)
         self.action_bar.append(browser_btn)
         self.action_bar.append(wiki_btn)
         self.action_bar.append(folder_btn)
@@ -834,6 +841,9 @@ class ModsTab(Gtk.Box):
                 on_click=lambda x: self.dashboard.dl_tab_btn.set_active(True)
             ))
 
+            label = _("Import an amazing mod collection that a friend sent you (or a stranger... do you seriously trust anyone on internet?!) ")
+            vbox.append(create_icon_row(icon_name="document-import-ocal-symbolic", tooltip="Import an instance", label=label, on_click=lambda x: self.import_instance()))
+
             return vbox
 
         def on_data_prepared(staging_path, staging_metadata, indexed_mods, conflicts, missing_files_per_mod):
@@ -1134,6 +1144,25 @@ class ModsTab(Gtk.Box):
             btn.set_sensitive(True)
 
         self.check_for_mod_updates_async(staging_metadata, Path(self.dashboard.downloads_path), on_updates_checked)
+
+    def export_instance(self) -> None:
+        if bundle_current_mods(self.dashboard.staging_path, self.dashboard.game_name):
+            print(f"Exported instance for {self.dashboard.game_name}")
+
+    def import_instance(self) -> None:
+        dialog = Gtk.FileChooserDialog(title=f"Select an instance", transient_for=self.get_root(), action=Gtk.FileChooserAction.OPEN)
+        dialog.add_button("_Import", Gtk.ResponseType.ACCEPT)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+
+        def on_file_open_response(native, response):
+            if response == Gtk.ResponseType.ACCEPT:
+                file = native.get_file()
+                file_path = file.get_path()
+                import_from_archive(file_path, self.dashboard.staging_path, self.dashboard.game_name)
+            dialog.destroy()
+
+        dialog.connect("response", on_file_open_response)
+        dialog.show()
 
     def check_for_mod_updates_async(self, staging_metadata: dict, download_dir: Path, on_complete_callback: Optional[Callable]) -> None:
         def worker():

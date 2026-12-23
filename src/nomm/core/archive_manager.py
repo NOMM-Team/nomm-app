@@ -138,3 +138,29 @@ def prepare_mod_installation(parent, archive_full_path, mod_staging_dir, filenam
         }
         return data
     return None
+
+def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
+    files_list = get_all_relative_files(staging_dir)
+    export_dir = os.path.join(Path(staging_dir).parent, "Exported Instance")
+    zip_path = os.path.join(export_dir, f"{game_name}_instance.nomm")
+
+    if Path(export_dir):
+        os.makedirs(export_dir)
+
+    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_archive:
+        for rel_path in files_list:
+            full_path = os.path.join(staging_dir, rel_path)
+            zip_archive.write(full_path, arcname=rel_path)
+
+    return True
+
+def import_from_archive(source: str, staging_dir: str, game_name: str) -> bool:
+    with zipfile.ZipFile(source, 'r', zipfile.ZIP_DEFLATED) as zip_archive:
+        is_compatible = ".staging.nomm.yaml" in zip_archive.namelist()
+
+    if is_compatible:
+        extract_archive(source, staging_dir)
+    else:
+        print("This archive is not considered as compatible")
+
+    return is_compatible
