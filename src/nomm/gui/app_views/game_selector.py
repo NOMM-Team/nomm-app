@@ -50,14 +50,9 @@ class GameSelector(Adw.MessageDialog):
         label.set_text(game.get_string())
 
     def _on_selected_item_notify(self, dropdown, _):
-        selected = self.dropdown.get_selected_item().get_string()
-        print(f"[DEBUG] Selected item: {selected}")
         self.selected_game = dropdown.get_selected_item().get_string()
 
     def _on_response(self, dialog, response):
-        print(f"[DEBUG] Response received: {response}")
-        print(f"[DEBUG] self.selected_game: {self.selected_game}")
-        print(f"[DEBUG] self.on_confirm: {self.on_confirm}")
         if response == "confirm":
             if self.selected_game and self.on_confirm:
                 self.on_confirm(self.selected_game)
