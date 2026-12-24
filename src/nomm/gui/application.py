@@ -23,7 +23,7 @@ from nomm.platforms.nexus import handle_nexus_link
 from nomm.platforms.gamebanana import handle_gamebanana_link, handle_gamebanana_mod_link
 from nomm.platforms.steam import get_steam_base_dir
 from nomm.core.wine_manager import clean_wine_prefixes, get_unused_wine_prefixes
-from nomm.core.archive_manager import import_from_archive
+from nomm.core.archive_manager import get_game_and_validate_instance, import_from_archive
 from nomm.gui.app_views import game_selector
 
 gi.require_version('Gtk', '4.0')
@@ -192,7 +192,7 @@ class Nomm(Adw.Application):
         assert staging_path is not None, "already checked"
 
         def on_game_confirm(game_name:str):
-            if import_from_archive(file_path, os.path.join(staging_path, game_name), game_name):
+            if import_from_archive(file_path, os.path.join(staging_path, game_name)):
                 print(f"Imported: {file_path} to {game_name}")
             else:
                 print(f"Unable to import {file_path}")
@@ -200,8 +200,13 @@ class Nomm(Adw.Application):
         def on_cancelled():
             self.release()
 
-        dialog = game_selector.GameSelector(parent=self.win, on_confirm=on_game_confirm, on_cancel=on_cancelled)
-        dialog.present()
+        game = get_game_and_validate_instance(file_path)
+        if not game:
+            dialog = game_selector.GameSelector(parent=self.win, on_confirm=on_game_confirm, on_cancel=on_cancelled)
+            dialog.present()
+        else:
+            print(f"The compatible game has been detected for the nomm instance:{game}")
+            import_from_archive(file_path, os.path.join(staging_path, game))
 
     # Release application.py from self.hold so the download stops happening as background task allowing you to
     # close the downloader while keeping the download active in the mod manager and disconnect the event once

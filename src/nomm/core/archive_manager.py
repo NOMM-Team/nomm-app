@@ -7,8 +7,12 @@ import gettext
 from pathlib import Path
 from urllib.parse import unquote
 
+import yaml
+
 from nomm.core.fomod_manager import parse_fomod_xml
 import rarfile
+
+from nomm.core.tools import load_yaml
 
 _ = gettext.gettext
 # Point rarfile to the bundled binary
@@ -144,7 +148,7 @@ def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
     export_dir = os.path.join(Path(staging_dir).parent, "Exported Instance")
     zip_path = os.path.join(export_dir, f"{game_name}_instance.nomm")
 
-    if Path(export_dir):
+    if not Path(export_dir):
         os.makedirs(export_dir)
 
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_archive:
@@ -154,7 +158,7 @@ def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
 
     return True
 
-def import_from_archive(source: str, staging_dir: str, game_name: str) -> bool:
+def import_from_archive(source: str, staging_dir: str) -> bool:
     src_path = Path(source)
     if not src_path.exists():
         print("Tried to import a file that does not exist")
@@ -162,14 +166,26 @@ def import_from_archive(source: str, staging_dir: str, game_name: str) -> bool:
 
     nomm_path = src_path
     src_path = src_path.rename(src_path.with_suffix('.zip'))
+    extract_result = extract_archive(str(src_path), staging_dir)
+    src_path.rename(nomm_path)
+    return extract_result
+
+def get_game_and_validate_instance(source: str) -> str | None:
+    src_path = Path(source)
+    if not src_path.exists():
+        print("Tried to import a file that does not exist")
+        return None
+
+    nomm_path = src_path
+    src_path = src_path.rename(src_path.with_suffix('.zip'))
 
     with zipfile.ZipFile(src_path, 'r') as zip_archive:
         if ".staging.nomm.yaml" in zip_archive.namelist():
-            extract_archive(str(src_path), staging_dir)
-
-            src_path.rename(nomm_path)
-            return True
+            with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
+                result: dict = yaml.safe_load(metadata.read().decode('utf-8'))
+                src_path.rename(nomm_path)
+                return result["info"].get("game")
 
     print("This archive is not considered as compatible")
     src_path.rename(nomm_path)
-    return False
+    return None
