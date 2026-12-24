@@ -13,6 +13,7 @@ from nomm.core.fomod_manager import parse_fomod_xml
 import rarfile
 
 from nomm.core.tools import load_yaml
+from nomm.core.mod_manager import load_staging_metadata
 
 _ = gettext.gettext
 # Point rarfile to the bundled binary
@@ -148,27 +149,32 @@ def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
     export_dir = os.path.join(Path(staging_dir).parent, "Exported Instance")
     zip_path = os.path.join(export_dir, f"{game_name}_instance.nomm")
 
-    if not Path(export_dir):
-        os.makedirs(export_dir)
+    os.makedirs(export_dir, exist_ok=True)
 
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_archive:
+        metadata = load_staging_metadata(os.path.join(staging_dir, '.staging.nomm.yaml'))
+        new_metadata = cleanup_metadata(metadata)
+
         for rel_path in files_list:
+            if rel_path == '.staging.nomm.yaml':
+                continue
             full_path = os.path.join(staging_dir, rel_path)
             zip_archive.write(full_path, arcname=rel_path)
-
+        zip_archive.writestr(".staging.nomm.yaml", yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
     return True
 
 def import_from_archive(source: str, staging_dir: str) -> bool:
-    src_path = Path(source)
-    if not src_path.exists():
+    if not Path(source).exists():
         print("Tried to import a file that does not exist")
         return False
-
-    nomm_path = src_path
-    src_path = src_path.rename(src_path.with_suffix('.zip'))
-    extract_result = extract_archive(str(src_path), staging_dir)
-    src_path.rename(nomm_path)
-    return extract_result
+    try:
+        os.makedirs(staging_dir, exist_ok=True)
+        with zipfile.ZipFile(source, 'r') as zip_archive:
+            zip_archive.extractall(staging_dir)
+    except zipfile.BadZipFile as e:
+        print(f"Invalid instance: {e}")
+        return False
+    return True
 
 def get_game_and_validate_instance(source: str) -> str | None:
     src_path = Path(source)
@@ -176,16 +182,25 @@ def get_game_and_validate_instance(source: str) -> str | None:
         print("Tried to import a file that does not exist")
         return None
 
-    nomm_path = src_path
-    src_path = src_path.rename(src_path.with_suffix('.zip'))
-
-    with zipfile.ZipFile(src_path, 'r') as zip_archive:
-        if ".staging.nomm.yaml" in zip_archive.namelist():
+    try:
+        with zipfile.ZipFile(src_path, 'r') as zip_archive:
+            if ".staging.nomm.yaml" not in zip_archive.namelist():
+                print("This archive is not considered as compatible")
+                return None
             with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
-                result: dict = yaml.safe_load(metadata.read().decode('utf-8'))
-                src_path.rename(nomm_path)
-                return result["info"].get("game")
+                result: dict | None = yaml.safe_load(metadata)
+                if not result:
+                    return None
 
-    print("This archive is not considered as compatible")
-    src_path.rename(nomm_path)
-    return None
+    except (zipfile.BadZipFile, yaml.YAMLError) as e:
+        print(f"Invalid instance archive: {e}")
+        return None
+
+    info = result.get("info") if isinstance(result, dict) else None
+    game = info.get("game") if isinstance(info, dict) else None
+    return game or None
+
+def cleanup_metadata(metadata: dict) -> dict:
+    for mod_info in (metadata.get("mods") or {}).values():
+        mod_info.pop("enabled_timestamp", None)
+    return metadata
