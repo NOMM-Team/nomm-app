@@ -55,6 +55,7 @@ class Nomm(Adw.Application):
 
         self.downloader = kwargs.pop('downloader', None)
         self.current_imports = set();
+        self.current_exports = set();
 
         super().__init__(application_id=APP_NAME, flags=Gio.ApplicationFlags.HANDLES_OPEN, **kwargs)
         self.matches: list[dict] = []

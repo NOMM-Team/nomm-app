@@ -101,11 +101,12 @@ class ModsTab(Gtk.Box):
 
         import_btn = create_icon_button(icon_name="document-import-ocal-symbolic", tooltip=_("Import an instance from an archive"), on_click=lambda x: self.import_instance())
 
-        export_btn = create_icon_button(icon_name="document-export-ocal-symbolic", tooltip=_("Export your instance to share it with a friend"), on_click=lambda x: self.export_instance())
-        export_btn.set_hexpand(True)
+        self.export_btn = create_icon_button(icon_name="document-export-ocal-symbolic", tooltip=_("Export your instance to share it with a friend"), on_click=lambda x: self.export_instance())
+        self.export_btn.set_sensitive(self.dashboard.game_name not in self.dashboard.app.current_exports)
+        self.export_btn.set_hexpand(True)
 
         # Add all the buttons
-        self.action_bar.append(export_btn)
+        self.action_bar.append(self.export_btn)
         self.action_bar.append(import_btn)
         self.action_bar.append(browser_btn)
         self.action_bar.append(wiki_btn)
@@ -1147,8 +1148,28 @@ class ModsTab(Gtk.Box):
         self.check_for_mod_updates_async(staging_metadata, Path(self.dashboard.downloads_path), on_updates_checked)
 
     def export_instance(self) -> None:
-        if bundle_current_mods(self.dashboard.staging_path, self.dashboard.game_name):
-            print(f"Exported instance for {self.dashboard.game_name}")
+        staging_path = self.dashboard.staging_path
+        game_name = self.dashboard.game_name
+        if game_name in self.dashboard.app.current_exports:
+            print("An export is already in progress")
+            return
+
+        self.dashboard.app.current_exports.add(game_name)
+        self.export_btn.set_sensitive(False)
+
+        def worker():
+            status = bundle_current_mods(staging_path, game_name)
+            GLib.idle_add(on_export_done, status)
+
+        def on_export_done(status: bool):
+            if status:
+                print(f"Exported instance for {game_name}")
+            else:
+                print(f"Error while exporting an instance for {game_name}")
+            self.export_btn.set_sensitive(True)
+            self.dashboard.app.current_exports.discard(game_name)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def import_instance(self) -> None:
         if self.dashboard.game_name in self.dashboard.app.current_imports:
