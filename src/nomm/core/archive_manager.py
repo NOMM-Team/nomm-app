@@ -12,8 +12,8 @@ import yaml
 from nomm.core.fomod_manager import parse_fomod_xml
 import rarfile
 
-from nomm.core.tools import load_yaml
-from nomm.core.mod_manager import load_staging_metadata
+from nomm.core.tools import write_yaml
+from nomm.core.mod_manager import disable_all_mods, load_staging_metadata, merge_metadata
 
 _ = gettext.gettext
 # Point rarfile to the bundled binary
@@ -163,15 +163,44 @@ def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
         zip_archive.writestr(".staging.nomm.yaml", yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
     return True
 
-def import_from_archive(source: str, staging_dir: str) -> bool:
+def import_from_archive(source: str, staging_dir: str, erase: bool = False) -> bool:
     if not Path(source).exists():
         print("Tried to import a file that does not exist")
         return False
+
+    os.makedirs(staging_dir, exist_ok=True)
+
+    if not check_zip_integrity(source) or check_disk_space(source, staging_dir):
+        return False
+
     try:
-        os.makedirs(staging_dir, exist_ok=True)
         with zipfile.ZipFile(source, 'r') as zip_archive:
+            merged = None
+            staging_metadata_path = os.path.join(staging_dir, '.staging.nomm.yaml')
+            if not erase and ".staging.nomm.yaml" in zip_archive.namelist():
+                with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
+                    imported_metadata: dict | None = yaml.safe_load(metadata)
+                    merged = merge_instances(imported_metadata, staging_dir)
+            elif not erase:
+                print("User picked merge but there is no staging metadata - files have been extracted without deleting the directory content")
+            else:
+                current_metadata = load_staging_metadata(staging_metadata_path)
+                disable_all_mods(staging_dir, current_metadata)
+
+                for mod_name, mod_info in (current_metadata.get("mods") or {}).items():
+                    folder_name = mod_info.get("folder_name", mod_info.get("display_name", mod_name))
+                    folder_path = os.path.join(staging_dir, folder_name)
+
+                    if os.path.isdir(folder_path):
+                        shutil.rmtree(folder_path)
+
+                if Path(staging_metadata_path).exists() and os.path.isfile(staging_metadata_path):
+                    os.unlink(staging_metadata_path)
+
             zip_archive.extractall(staging_dir)
-    except zipfile.BadZipFile as e:
+            if merged is not None:
+                write_yaml(merged, staging_metadata_path)
+    except (zipfile.BadZipFile, yaml.YAMLError) as e:
         print(f"Invalid instance: {e}")
         return False
     return True
@@ -182,10 +211,15 @@ def get_game_and_validate_instance(source: str) -> str | None:
         print("Tried to import a file that does not exist")
         return None
 
+    if not check_zip_integrity(source):
+        return None
+
+    # TODO: implement a file scanning on import_from_archive() to import mods without
+    # staging metadata and trigger the game selection
     try:
         with zipfile.ZipFile(src_path, 'r') as zip_archive:
             if ".staging.nomm.yaml" not in zip_archive.namelist():
-                print("This archive is not considered as compatible")
+                print("This archive is not compatible with Nomm")
                 return None
             with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
                 result: dict | None = yaml.safe_load(metadata)
@@ -201,6 +235,47 @@ def get_game_and_validate_instance(source: str) -> str | None:
     return game or None
 
 def cleanup_metadata(metadata: dict) -> dict:
+    '''Pop the timestamp from the metadatas - this is used to set the mods as disabled when a user is importing an instance'''
     for mod_info in (metadata.get("mods") or {}).values():
         mod_info.pop("enabled_timestamp", None)
     return metadata
+
+def merge_instances(imported_metadata: dict | None, staging_path: str) -> dict | None:
+    staging_metadata_path = os.path.join(staging_path, '.staging.nomm.yaml')
+    current_metadata = load_staging_metadata(staging_metadata_path)
+    if not imported_metadata:
+        return None
+
+    disable_all_mods(staging_path, current_metadata)
+
+    current_metadata = load_staging_metadata(staging_metadata_path)
+    return merge_metadata(imported_metadata, current_metadata)
+
+def check_zip_integrity(zip_path:str):
+    try:
+        with zipfile.ZipFile(zip_path) as zip_archive:
+            ret = zip_archive.testzip()
+            if ret is not None:
+                print(f"The archive seems to be corrupter: {ret}")
+                return False
+    except Exception as ex:
+        print("Exception:", ex)
+        return False
+
+    return True
+
+def check_disk_space(src : str, staging_dir: str) -> bool:
+    try:
+        with zipfile.ZipFile(src) as zip_archive:
+            zip_size = sum(info.file_size for info in zip_archive.infolist())
+    except Exception as e:
+        print(f"Invalid archive: {e}")
+        return False
+
+    free_space = shutil.disk_usage(staging_dir).free
+
+    if free_space < zip_size:
+        missing_space = abs(free_space - zip_size)
+        print(f"Not enough space on the disk : missing {missing_space / 1024**3:.2f}Gb")
+        return False
+    return True

@@ -24,7 +24,8 @@ from nomm.platforms.gamebanana import handle_gamebanana_link, handle_gamebanana_
 from nomm.platforms.steam import get_steam_base_dir
 from nomm.core.wine_manager import clean_wine_prefixes, get_unused_wine_prefixes
 from nomm.core.archive_manager import get_game_and_validate_instance, import_from_archive
-from nomm.gui.app_views import game_selector
+from nomm.gui.app_views import game_selector, import_dialog
+from nomm.core.mod_manager import load_staging_metadata
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -53,6 +54,7 @@ class Nomm(Adw.Application):
     def __init__(self, **kwargs):
 
         self.downloader = kwargs.pop('downloader', None)
+        self.current_imports = set();
 
         super().__init__(application_id=APP_NAME, flags=Gio.ApplicationFlags.HANDLES_OPEN, **kwargs)
         self.matches: list[dict] = []
@@ -146,8 +148,7 @@ class Nomm(Adw.Application):
             elif uri.endswith(".nomm") and n_files == 1:
                 if not self.win:
                     self.do_activate()
-                self.handle_nomm_instance(uri)
-                continue
+                target_fn = self.handle_nomm_instance
             else:
                 print("Could not recognise protocol ident - ignoring command")
                 continue
@@ -182,31 +183,85 @@ class Nomm(Adw.Application):
             print(f"NOMM does not handle mod platform {target}")
             return False
 
-    def handle_nomm_instance(self, uri: str)-> None:
+    def handle_nomm_instance(self, uri: str, *args)-> None:
         file_path = GLib.filename_from_uri(uri)[0]
 
-        if not self.user_config and self.user_config.get("staging_path"):
+        if not self.user_config or not self.user_config.get("staging_path"):
             print("unable to retrieve staging path")
             return
         staging_path: str|None = self.user_config.get("staging_path")
         assert staging_path is not None, "already checked"
 
-        def on_game_confirm(game_name:str):
-            if import_from_archive(file_path, os.path.join(staging_path, game_name)):
-                print(f"Imported: {file_path} to {game_name}")
+        def run_import(file_path: str, dest:str, erase: bool, game_name: str):
+            if game_name in self.current_imports:
+                print("An import is already in progress")
+                return
+
+            self.begin_import(game_name)
+
+            def worker():
+                try:
+                    status = import_from_archive(file_path, dest, erase=erase)
+                except Exception as e:
+                    print(f"Import failed: {e}")
+                    status = False
+                GLib.idle_add(on_import_done, status, game_name)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def on_import_done(status: bool, game_name: str):
+            self.end_import(game_name)
+            if not status:
+                print(f"Unable to import archive to {game_name}")
+                return
+            print(f"Imported archive to {game_name}")
+
+        def on_choice(choice: str, game_name: str, dest: str):
+            if choice == "cancel":
+                return
+            erase =  (choice == "replace")
+            run_import(file_path, dest, erase, game_name)
+
+        def import_with_choice(game_name: str):
+            dest = os.path.join(staging_path, game_name)
+            metadata = load_staging_metadata(os.path.join(dest, '.staging.nomm.yaml'))
+            if metadata.get("mods") or metadata.get("index"):
+                dialog = import_dialog.ImportChoiceDialog(
+                    parent=self.win,
+                    archive_name=os.path.basename(file_path),
+                    on_choice=lambda choice: on_choice(choice, game_name, dest),
+                )
+                dialog.present()
             else:
-                print(f"Unable to import {file_path}")
+                on_choice("merge", game_name, dest)
 
         def on_cancelled():
-            self.release()
+            pass
 
         game = get_game_and_validate_instance(file_path)
         if not game:
-            dialog = game_selector.GameSelector(parent=self.win, on_confirm=on_game_confirm, on_cancel=on_cancelled)
+            dialog = game_selector.GameSelector(parent=self.win, on_confirm=import_with_choice, on_cancel=on_cancelled)
             dialog.present()
         else:
             print(f"The compatible game has been detected for the nomm instance:{game}")
-            import_from_archive(file_path, os.path.join(staging_path, game))
+            import_with_choice(game)
+
+    def refresh_import_ui(self, game_name:str):
+        is_importing = game_name in self.current_imports
+        library = self.stack.get_child_by_name("library")
+        if library is not None:
+            library.set_import_status(game_name, is_importing)
+        dashboard = getattr(self, "dashboard", None)
+        if dashboard is not None and dashboard.game_name == game_name:
+            dashboard.mods_tab.set_sensitive(not is_importing)
+
+    def begin_import(self, game_name):
+        self.current_imports.add(game_name)
+        self.refresh_import_ui(game_name)
+
+    def end_import(self, game_name):
+        self.current_imports.discard(game_name)
+        self.refresh_import_ui(game_name)
 
     # Release application.py from self.hold so the download stops happening as background task allowing you to
     # close the downloader while keeping the download active in the mod manager and disconnect the event once
@@ -680,6 +735,9 @@ class Nomm(Adw.Application):
         self.stack.set_visible_child_name("library")
 
     def on_game_clicked(self, game_data):
+        if game_data["name"] in self.current_imports:
+            return
+
         config = load_user_config()
 
         if game_data.get("manager_link"):

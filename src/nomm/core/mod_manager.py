@@ -283,14 +283,14 @@ def apply_deployment_map_changes(staging_dir: str, dest_dir: str, changes: dict,
     return True
 
 
-def toggle_mod_state(mod_name: str, mod_files: list, state: bool, staging_dir: str, deployment_map: list) -> dict:
+def toggle_mod_state(mod_name: str, mod_files: list, state: bool, staging_dir: str, deployment_map: dict) -> dict:
     staging_meta_path = os.path.join(staging_dir, ".staging.nomm.yaml")
 
     with meta_lock:
         staging_metadata = load_staging_metadata(staging_meta_path)
 
         if not staging_metadata or mod_name not in staging_metadata.get("mods", {}):
-            return False
+            return {'success': False, 'deployment_map': deployment_map}
 
         mod_info = staging_metadata["mods"][mod_name]
         dest_dir = mod_info["deployment_path"]
@@ -371,6 +371,13 @@ def load_staging_metadata(path: str) -> dict:
 
     return data
 
+def merge_metadata(imported_metadata: dict, current_metadata: dict) -> dict:
+    current_metadata["mods"].update(imported_metadata.get("mods") or {})
+    current_metadata["info"].update(imported_metadata.get("info") or {})
+    for mod_info in imported_metadata.get("index") or []:
+        if mod_info not in current_metadata["index"]:
+            current_metadata["index"].append(mod_info)
+    return current_metadata
 
 # Removes the mod from the staging metadata -- metadata allows to list mods that are installed
 def remove_mod_from_metadata(path: str, mod_name: str) -> bool:
@@ -472,3 +479,14 @@ def load_downloaded_mod_ids(yaml_path: str | os.PathLike | None) -> set[str]:
         if entry.get("mod_id"):
             downloaded_ids.add(str(entry["mod_id"]).strip())
     return downloaded_ids
+
+def disable_all_mods(staging_path: str, current_metadata: dict | None = None):
+    if current_metadata is None:
+        current_metadata = load_staging_metadata(os.path.join(staging_path, '.staging.nomm.yaml'))
+
+    deployment_map= build_deployment_map(current_metadata)
+    enabled_mods = [name for name, info in current_metadata["mods"].items() if "enabled_timestamp" in info]
+    for mod_name in enabled_mods:
+        output = toggle_mod_state(mod_name=mod_name, mod_files=[], state=False, staging_dir=staging_path, deployment_map=deployment_map)
+        if output is not False and output["success"]:
+            deployment_map = output["deployment_map"]

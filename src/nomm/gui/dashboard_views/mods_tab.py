@@ -21,6 +21,7 @@ from nomm.gui.text_window import TextWindow
 from nomm.gui.dashboard_views.mod_browser import ModBrowserWindow
 from typing import Optional, Callable
 from nomm.core.archive_manager import bundle_current_mods, import_from_archive
+from nomm.gui.app_views import import_dialog
 
 _ = gettext.gettext
 ngettext = gettext.ngettext
@@ -1150,19 +1151,69 @@ class ModsTab(Gtk.Box):
             print(f"Exported instance for {self.dashboard.game_name}")
 
     def import_instance(self) -> None:
-        dialog = Gtk.FileChooserDialog(title=f"Select an instance", transient_for=self.get_root(), action=Gtk.FileChooserAction.OPEN)
+        if self.dashboard.game_name in self.dashboard.app.current_imports:
+            print("An import is already in progress")
+            return
+
+        dialog = Gtk.FileChooserDialog(title=_("Select an instance"), transient_for=self.get_root(), action=Gtk.FileChooserAction.OPEN)
         dialog.add_button("_Import", Gtk.ResponseType.ACCEPT)
         dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
 
         def on_file_open_response(native, response):
             if response == Gtk.ResponseType.ACCEPT:
-                file = native.get_file()
-                file_path = file.get_path()
-                import_from_archive(file_path, self.dashboard.staging_path, self.dashboard.game_name)
+                self.choose_import_type(native.get_file().get_path())
             dialog.destroy()
 
         dialog.connect("response", on_file_open_response)
         dialog.show()
+
+    def choose_import_type(self, file_path: str) -> None:
+        dest = self.dashboard.staging_path
+
+        def on_choice(choice: str):
+            if choice == "cancel":
+                return
+            erase = (choice == "replace")
+            run_import(file_path, dest, erase)
+
+        def run_import(file_path: str, dest, erase:bool) -> None:
+            if self.dashboard.game_name in self.dashboard.app.current_imports:
+                print("An import is already in progress")
+                return
+
+            self.dashboard.app.begin_import(self.dashboard.game_name)
+
+            def worker():
+                try:
+                    success = import_from_archive(file_path, dest, erase=erase)
+                except Exception as e:
+                    print(f"Import failed: {e}")
+                    success = False
+                GLib.idle_add(on_import_done, success)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def on_import_done(status: bool):
+            self.dashboard.app.end_import(self.dashboard.game_name)
+            if not status:
+                print(f"Unable to import archive to {self.dashboard.game_name}")
+                return
+            print(f"Imported archive to {self.dashboard.game_name}")
+
+            new_staging = load_staging_metadata(self.dashboard.staging_metadata_path)
+            self.deployment_map = build_deployment_map(new_staging)
+            self.populate_list()
+
+        metadata = load_staging_metadata(self.dashboard.staging_metadata_path)
+        if metadata.get("mods") or metadata.get("index"):
+            choice_dialog = import_dialog.ImportChoiceDialog(
+                parent=self.get_root(),
+                archive_name=os.path.basename(file_path),
+                on_choice=on_choice,
+            )
+            choice_dialog.present()
+        else:
+            run_import(file_path, dest, False)
 
     def check_for_mod_updates_async(self, staging_metadata: dict, download_dir: Path, on_complete_callback: Optional[Callable]) -> None:
         def worker():

@@ -6,7 +6,7 @@ from nomm.core.game_scanner import scan_all_games
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gtk, Gio, GObject
+from gi.repository import Adw, Gtk
 
 _ = gettext.gettext
 
