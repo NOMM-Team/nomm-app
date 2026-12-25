@@ -197,13 +197,16 @@ class GameDashboard(Gtk.Box):
             self.view_stack.remove(self.view_stack.get_child_by_name("mods"))
 
         self.mods_tab = ModsTab(self)
+        if self.game_name in self.app.current_imports:
+            self.mods_tab.set_sensitive(False)
         self.view_stack.add_named(self.mods_tab, "mods")
 
     def create_downloads_page(self):
         if self.view_stack.get_child_by_name("downloads"):
             self.view_stack.remove(self.view_stack.get_child_by_name("downloads"))
-
         self.downloads_tab = DownloadsTab(self, self.downloader)
+        if self.game_name in self.app.current_imports:
+            self.downloads_tab.set_sensitive(False)
         self.view_stack.add_named(self.downloads_tab, "downloads")
 
     def create_tools_page(self):

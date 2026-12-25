@@ -254,6 +254,7 @@ class Nomm(Adw.Application):
         dashboard = getattr(self, "dashboard", None)
         if dashboard is not None and dashboard.game_name == game_name:
             dashboard.mods_tab.set_sensitive(not is_importing)
+            dashboard.downloads_tab.set_sensitive(not is_importing)
 
     def begin_import(self, game_name):
         self.current_imports.add(game_name)

@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 import gettext
@@ -170,7 +171,7 @@ def import_from_archive(source: str, staging_dir: str, erase: bool = False) -> b
 
     os.makedirs(staging_dir, exist_ok=True)
 
-    if not check_zip_integrity(source) or check_disk_space(source, staging_dir):
+    if not check_zip_integrity(source) or not check_disk_space(source, staging_dir):
         return False
 
     try:
@@ -197,9 +198,24 @@ def import_from_archive(source: str, staging_dir: str, erase: bool = False) -> b
                 if Path(staging_metadata_path).exists() and os.path.isfile(staging_metadata_path):
                     os.unlink(staging_metadata_path)
 
-            zip_archive.extractall(staging_dir)
-            if merged is not None:
-                write_yaml(merged, staging_metadata_path)
+            temp_dir = tempfile.mkdtemp(prefix = os.path.basename(staging_dir + "_temp"), dir = os.path.dirname(staging_dir))
+            try:
+                zip_archive.extractall(temp_dir)
+                # Apply the extraction into the desired directory
+                for f in os.listdir(temp_dir):
+                    dest = os.path.join(staging_dir, f)
+                    src = os.path.join(temp_dir, f)
+                    if Path(dest).exists() and os.path.isdir(dest):
+                        shutil.rmtree(dest)
+                    os.replace(src, dest)
+                if merged is not None:
+                    write_yaml(merged, os.path.join(staging_metadata_path))
+            finally:
+                try:
+                    shutil.rmtree(temp_dir)
+                except OSError:
+                    print("Temp directory has not been deleted, this could be caused by a permission error")
+
     except (zipfile.BadZipFile, yaml.YAMLError) as e:
         print(f"Invalid instance: {e}")
         return False

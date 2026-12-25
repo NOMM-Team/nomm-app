@@ -100,10 +100,6 @@ class LibraryView(Gtk.Box):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         card._game_data = game
 
-        # Disable a game while importing an instance
-        self.cards[game["name"]] = card
-        card.set_sensitive(game["name"] not in self.app.current_imports)
-
         card.set_size_request(200, 300)
         card.set_halign(Gtk.Align.START)
         card.set_hexpand(False)
