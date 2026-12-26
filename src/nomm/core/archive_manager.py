@@ -22,6 +22,7 @@ _ = gettext.gettext
 rarfile.UNRAR_TOOL = "/app/bin/unrar"
 
 THROTTLE_RATIO = 0.01
+STAGING_META = STAGING_META
 
 
 def get_archive_type(file_path: str) -> str:
@@ -156,10 +157,10 @@ def bundle_current_mods(staging_dir: str, game_name: str, progress_cb: Callable[
     os.makedirs(export_dir, exist_ok=True)
 
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_archive:
-        metadata = load_staging_metadata(os.path.join(staging_dir, '.staging.nomm.yaml'))
+        metadata = load_staging_metadata(os.path.join(staging_dir, STAGING_META))
         new_metadata = cleanup_metadata(metadata)
 
-        files_list = [f for f in files_list if f!='.staging.nomm.yaml']
+        files_list = [f for f in files_list if f!=STAGING_META]
         total_files = len(files_list)
         sent = 0
         for i, rel_path in enumerate(files_list):
@@ -169,7 +170,7 @@ def bundle_current_mods(staging_dir: str, game_name: str, progress_cb: Callable[
             if progress_cb and ((zip_ratio - sent) >= THROTTLE_RATIO or i == total_files - 1):
                 progress_cb(i+1, total_files)
                 sent = zip_ratio
-        zip_archive.writestr(".staging.nomm.yaml", yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
+        zip_archive.writestr(STAGING_META, yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
     return True
 
 def import_from_archive(source: str, staging_dir: str, deployment_path: str, erase: bool = False, progress_cb: Callable[[int, int]] | None  = None) -> bool:
@@ -185,9 +186,9 @@ def import_from_archive(source: str, staging_dir: str, deployment_path: str, era
     try:
         with zipfile.ZipFile(source, 'r') as zip_archive:
             updated_metadata = None
-            staging_metadata_path = os.path.join(staging_dir, '.staging.nomm.yaml')
-            if not erase and ".staging.nomm.yaml" in zip_archive.namelist():
-                with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
+            staging_metadata_path = os.path.join(staging_dir, STAGING_META)
+            if not erase and STAGING_META in zip_archive.namelist():
+                with zip_archive.open(STAGING_META, 'r') as metadata:
                     imported_metadata: dict | None = yaml.safe_load(metadata)
                     imported_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
                     updated_metadata = merge_instances(imported_metadata, staging_dir)
@@ -197,8 +198,8 @@ def import_from_archive(source: str, staging_dir: str, deployment_path: str, era
                 current_metadata = load_staging_metadata(staging_metadata_path)
                 disable_all_mods(staging_dir, current_metadata)
 
-                if ".staging.nomm.yaml" in zip_archive.namelist():
-                    with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
+                if STAGING_META in zip_archive.namelist():
+                    with zip_archive.open(STAGING_META, 'r') as metadata:
                         imported_metadata = yaml.safe_load(metadata)
                         updated_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
 
@@ -258,10 +259,10 @@ def get_game_and_validate_instance(source: str) -> str | None:
     # staging metadata and trigger the game selection
     try:
         with zipfile.ZipFile(src_path, 'r') as zip_archive:
-            if ".staging.nomm.yaml" not in zip_archive.namelist():
+            if STAGING_META not in zip_archive.namelist():
                 print("This archive is not compatible with Nomm")
                 return None
-            with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
+            with zip_archive.open(STAGING_META, 'r') as metadata:
                 result: dict | None = yaml.safe_load(metadata)
                 if not result:
                     return None
@@ -281,7 +282,7 @@ def cleanup_metadata(metadata: dict) -> dict:
     return metadata
 
 def merge_instances(imported_metadata: dict | None, staging_path: str) -> dict | None:
-    staging_metadata_path = os.path.join(staging_path, '.staging.nomm.yaml')
+    staging_metadata_path = os.path.join(staging_path, STAGING_META)
     current_metadata = load_staging_metadata(staging_metadata_path)
     if not imported_metadata:
         return None
