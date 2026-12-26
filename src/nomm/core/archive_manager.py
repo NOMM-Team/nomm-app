@@ -1,7 +1,9 @@
+from fnmatch import fnmatch
 import os
 import shutil
 import subprocess
 import tempfile
+from typing import Callable
 import xml.etree.ElementTree as ET
 import zipfile
 import gettext
@@ -19,6 +21,8 @@ from nomm.core.mod_manager import disable_all_mods, load_staging_metadata, merge
 _ = gettext.gettext
 # Point rarfile to the bundled binary
 rarfile.UNRAR_TOOL = "/app/bin/unrar"
+
+THROTTLE_RATIO = 0.01
 
 
 def get_archive_type(file_path: str) -> str:
@@ -145,7 +149,7 @@ def prepare_mod_installation(parent, archive_full_path, mod_staging_dir, filenam
         return data
     return None
 
-def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
+def bundle_current_mods(staging_dir: str, game_name: str, progress_cb: Callable[[int, int]] | None = None) -> bool:
     files_list = get_all_relative_files(staging_dir)
     export_dir = os.path.join(Path(staging_dir).parent, "Exported Instance")
     zip_path = os.path.join(export_dir, f"{game_name}_instance.nomm")
@@ -156,15 +160,20 @@ def bundle_current_mods(staging_dir: str, game_name: str) -> bool:
         metadata = load_staging_metadata(os.path.join(staging_dir, '.staging.nomm.yaml'))
         new_metadata = cleanup_metadata(metadata)
 
-        for rel_path in files_list:
-            if rel_path == '.staging.nomm.yaml':
-                continue
+        files_list = [f for f in files_list if f!='.staging.nomm.yaml']
+        total_files = len(files_list)
+        sent = 0
+        for i, rel_path in enumerate(files_list):
             full_path = os.path.join(staging_dir, rel_path)
             zip_archive.write(full_path, arcname=rel_path)
+            zip_ratio = (i+1) / total_files
+            if progress_cb and ((zip_ratio - sent) >= THROTTLE_RATIO or i == total_files - 1):
+                progress_cb(i+1, total_files)
+                sent = zip_ratio
         zip_archive.writestr(".staging.nomm.yaml", yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
     return True
 
-def import_from_archive(source: str, staging_dir: str, erase: bool = False) -> bool:
+def import_from_archive(source: str, staging_dir: str, erase: bool = False, progress_cb: Callable[[int, int]] | None  = None) -> bool:
     if not Path(source).exists():
         print("Tried to import a file that does not exist")
         return False
@@ -200,7 +209,17 @@ def import_from_archive(source: str, staging_dir: str, erase: bool = False) -> b
 
             temp_dir = tempfile.mkdtemp(prefix = os.path.basename(staging_dir + "_temp"), dir = os.path.dirname(staging_dir))
             try:
-                zip_archive.extractall(temp_dir)
+                members = zip_archive.infolist()
+                total = len(members)
+                sent = 0
+                for i, member in enumerate(members):
+                    zip_archive.extract(member, temp_dir)
+
+                    # Callback + throttle
+                    ext_ratio = (i+1) / total
+                    if progress_cb and ((ext_ratio - sent) >= THROTTLE_RATIO or i == total - 1):
+                        progress_cb(i+1, total)
+                        sent = ext_ratio
                 # Apply the extraction into the desired directory
                 for f in os.listdir(temp_dir):
                     dest = os.path.join(staging_dir, f)

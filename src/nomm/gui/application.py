@@ -26,6 +26,7 @@ from nomm.core.wine_manager import clean_wine_prefixes, get_unused_wine_prefixes
 from nomm.core.archive_manager import get_game_and_validate_instance, import_from_archive
 from nomm.gui.app_views import game_selector, import_dialog
 from nomm.core.mod_manager import load_staging_metadata
+from nomm.gui import dashboard
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -54,8 +55,7 @@ class Nomm(Adw.Application):
     def __init__(self, **kwargs):
 
         self.downloader = kwargs.pop('downloader', None)
-        self.current_imports = set();
-        self.current_exports = set();
+        self.instances_progress = {};
 
         super().__init__(application_id=APP_NAME, flags=Gio.ApplicationFlags.HANDLES_OPEN, **kwargs)
         self.matches: list[dict] = []
@@ -194,7 +194,7 @@ class Nomm(Adw.Application):
         assert staging_path is not None, "already checked"
 
         def run_import(file_path: str, dest:str, erase: bool, game_name: str):
-            if game_name in self.current_imports:
+            if game_name in self.instances_progress:
                 print("An import is already in progress")
                 return
 
@@ -202,7 +202,7 @@ class Nomm(Adw.Application):
 
             def worker():
                 try:
-                    status = import_from_archive(file_path, dest, erase=erase)
+                    status = import_from_archive(file_path, dest, erase=erase, progress_cb= self.make_progress_cb(game_name))
                 except Exception as e:
                     print(f"Import failed: {e}")
                     status = False
@@ -247,23 +247,40 @@ class Nomm(Adw.Application):
             print(f"The compatible game has been detected for the nomm instance:{game}")
             import_with_choice(game)
 
+    def make_progress_cb(self, game_name: str):
+        store = self.instances_progress
+
+        def cb(done: int, total: int):
+            GLib.idle_add(self.apply_progress, store, game_name, done, total)
+
+        return cb
+
+    def apply_progress(self, store:dict, game_name: str, done: int, total: int):
+        store[game_name] = {'done': done, 'total': total}
+        current_dashboard = getattr(self, "dashboard", None)
+        if current_dashboard is not None and current_dashboard.game_name == game_name:
+            current_dashboard.update_instance_progress(done, total)
+
     def refresh_import_ui(self, game_name:str):
-        is_importing = game_name in self.current_imports
+        is_importing = game_name in self.instances_progress
         library = self.stack.get_child_by_name("library")
         if library is not None:
             library.set_import_status(game_name, is_importing)
-        dashboard = getattr(self, "dashboard", None)
-        if dashboard is not None and dashboard.game_name == game_name:
-            dashboard.mods_tab.set_sensitive(not is_importing)
-            dashboard.downloads_tab.set_sensitive(not is_importing)
+        current_dashboard = getattr(self, "dashboard", None)
+        if current_dashboard is not None and current_dashboard.game_name == game_name:
+            current_dashboard.mods_tab.set_sensitive(not is_importing)
+            current_dashboard.downloads_tab.set_sensitive(not is_importing)
 
     def begin_import(self, game_name):
-        self.current_imports.add(game_name)
+        self.instances_progress[game_name] = {'done': 0, 'total': 0}
         self.refresh_import_ui(game_name)
 
     def end_import(self, game_name):
-        self.current_imports.discard(game_name)
+        self.instances_progress.pop(game_name, None)
         self.refresh_import_ui(game_name)
+        current_dashboard = getattr(self, "dashboard", None)
+        if current_dashboard is not None and current_dashboard.game_name == game_name:
+            current_dashboard.progress_bar.set_visible(False)
 
     # Release application.py from self.hold so the download stops happening as background task allowing you to
     # close the downloader while keeping the download active in the mod manager and disconnect the event once
@@ -737,7 +754,7 @@ class Nomm(Adw.Application):
         self.stack.set_visible_child_name("library")
 
     def on_game_clicked(self, game_data):
-        if game_data["name"] in self.current_imports:
+        if game_data["name"] in self.instances_progress:
             return
 
         config = load_user_config()

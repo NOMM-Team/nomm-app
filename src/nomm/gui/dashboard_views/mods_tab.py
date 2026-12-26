@@ -99,15 +99,16 @@ class ModsTab(Gtk.Box):
             on_click=lambda x: browser.present(),
         )
 
-        import_btn = create_icon_button(icon_name="document-import-ocal-symbolic", tooltip=_("Import an instance from an archive"), on_click=lambda x: self.import_instance())
+        self.import_btn = create_icon_button(icon_name="document-import-ocal-symbolic", tooltip=_("Import an instance from an archive"), on_click=lambda x: self.import_instance())
+        self.import_btn.set_sensitive(self.dashboard.game_name not in self.dashboard.app.instances_progress)
 
         self.export_btn = create_icon_button(icon_name="document-export-ocal-symbolic", tooltip=_("Export your instance to share it with a friend"), on_click=lambda x: self.export_instance())
-        self.export_btn.set_sensitive(self.dashboard.game_name not in self.dashboard.app.current_exports)
+        self.export_btn.set_sensitive(self.dashboard.game_name not in self.dashboard.app.instances_progress)
         self.export_btn.set_hexpand(True)
 
         # Add all the buttons
         self.action_bar.append(self.export_btn)
-        self.action_bar.append(import_btn)
+        self.action_bar.append(self.import_btn)
         self.action_bar.append(browser_btn)
         self.action_bar.append(wiki_btn)
         self.action_bar.append(folder_btn)
@@ -1150,15 +1151,16 @@ class ModsTab(Gtk.Box):
     def export_instance(self) -> None:
         staging_path = self.dashboard.staging_path
         game_name = self.dashboard.game_name
-        if game_name in self.dashboard.app.current_exports:
+        if game_name in self.dashboard.app.instances_progress:
             print("An export is already in progress")
             return
 
-        self.dashboard.app.current_exports.add(game_name)
+        self.dashboard.app.begin_import(self.dashboard.game_name)
         self.export_btn.set_sensitive(False)
+        self.import_btn.set_sensitive(False)
 
         def worker():
-            status = bundle_current_mods(staging_path, game_name)
+            status = bundle_current_mods(staging_path, game_name, self.dashboard.app.make_progress_cb(game_name))
             GLib.idle_add(on_export_done, status)
 
         def on_export_done(status: bool):
@@ -1167,12 +1169,13 @@ class ModsTab(Gtk.Box):
             else:
                 print(f"Error while exporting an instance for {game_name}")
             self.export_btn.set_sensitive(True)
-            self.dashboard.app.current_exports.discard(game_name)
+            self.import_btn.set_sensitive(True)
+            self.dashboard.app.end_import(game_name)
 
         threading.Thread(target=worker, daemon=True).start()
 
     def import_instance(self) -> None:
-        if self.dashboard.game_name in self.dashboard.app.current_imports:
+        if self.dashboard.game_name in self.dashboard.app.instances_progress:
             print("An import is already in progress")
             return
 
@@ -1198,15 +1201,16 @@ class ModsTab(Gtk.Box):
             run_import(file_path, dest, erase)
 
         def run_import(file_path: str, dest, erase:bool) -> None:
-            if self.dashboard.game_name in self.dashboard.app.current_imports:
+            game_name = self.dashboard.game_name
+            if game_name in self.dashboard.app.instances_progress:
                 print("An import is already in progress")
                 return
 
-            self.dashboard.app.begin_import(self.dashboard.game_name)
+            self.dashboard.app.begin_import(game_name)
 
             def worker():
                 try:
-                    success = import_from_archive(file_path, dest, erase=erase)
+                    success = import_from_archive(file_path, dest, erase=erase, progress_cb=self.dashboard.app.make_progress_cb(game_name))
                 except Exception as e:
                     print(f"Import failed: {e}")
                     success = False
