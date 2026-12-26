@@ -22,7 +22,7 @@ _ = gettext.gettext
 rarfile.UNRAR_TOOL = "/app/bin/unrar"
 
 THROTTLE_RATIO = 0.01
-STAGING_META = STAGING_META
+STAGING_META = ".staging.nomm.yaml"
 
 
 def get_archive_type(file_path: str) -> str:
