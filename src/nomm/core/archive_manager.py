@@ -13,7 +13,7 @@ import yaml
 from nomm.core.fomod_manager import parse_fomod_xml
 import rarfile
 
-from nomm.core.tools import write_yaml
+from nomm.core.tools import convert_size, write_yaml
 from nomm.core.mod_manager import disable_all_mods, load_staging_metadata, merge_metadata
 
 _ = gettext.gettext
@@ -291,7 +291,7 @@ def check_disk_space(src : str, staging_dir: str) -> bool:
     free_space = shutil.disk_usage(staging_dir).free
 
     if free_space < zip_size:
-        missing_space = abs(free_space - zip_size)
-        print(f"Not enough space on the disk : missing {missing_space / 1024**3:.2f}Gb")
+        missing_space = convert_size(abs(free_space - zip_size))
+        print(f"Not enough free disk space: missing {missing_space}")
         return False
     return True
