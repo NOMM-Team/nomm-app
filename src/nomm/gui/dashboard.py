@@ -209,8 +209,6 @@ class GameDashboard(Gtk.Box):
             self.view_stack.remove(self.view_stack.get_child_by_name("mods"))
 
         self.mods_tab = ModsTab(self)
-        if self.game_name in self.app.instances_progress:
-            self.mods_tab.set_sensitive(False)
         self.view_stack.add_named(self.mods_tab, "mods")
 
     def create_downloads_page(self):

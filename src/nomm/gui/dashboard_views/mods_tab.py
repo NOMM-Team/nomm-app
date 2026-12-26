@@ -22,6 +22,7 @@ from nomm.gui.dashboard_views.mod_browser import ModBrowserWindow
 from typing import Optional, Callable
 from nomm.core.archive_manager import bundle_current_mods, import_from_archive
 from nomm.gui.app_views import import_dialog
+from src.nomm.gui import dashboard
 
 _ = gettext.gettext
 ngettext = gettext.ngettext
@@ -68,7 +69,7 @@ class ModsTab(Gtk.Box):
             on_click=lambda x: webbrowser.open(f"file://{self.dashboard.staging_path}")
         )
 
-        update_btn = create_icon_button(
+        self.update_btn = create_icon_button(
             icon_name="refresh-mods-symbolic",
             tooltip=_("Refresh Metadata & Check for updates\n"
                       "This will replace all current mod metadata with fresh data coming straight from the modding platform."),
@@ -100,10 +101,8 @@ class ModsTab(Gtk.Box):
         )
 
         self.import_btn = create_icon_button(icon_name="document-import-ocal-symbolic", tooltip=_("Import an instance from an archive"), on_click=lambda x: self.import_instance())
-        self.import_btn.set_sensitive(self.dashboard.game_name not in self.dashboard.app.instances_progress)
 
         self.export_btn = create_icon_button(icon_name="document-export-ocal-symbolic", tooltip=_("Export your instance to share it with a friend"), on_click=lambda x: self.export_instance())
-        self.export_btn.set_sensitive(self.dashboard.game_name not in self.dashboard.app.instances_progress)
         self.export_btn.set_hexpand(True)
 
         # Add all the buttons
@@ -112,7 +111,7 @@ class ModsTab(Gtk.Box):
         self.action_bar.append(browser_btn)
         self.action_bar.append(wiki_btn)
         self.action_bar.append(folder_btn)
-        self.action_bar.append(update_btn)
+        self.action_bar.append(self.update_btn)
 
         if dashboard.platform in ["steam", "heroic-gog", "heroic-epic"]:
             launch_btn = create_icon_button(
@@ -846,7 +845,7 @@ class ModsTab(Gtk.Box):
 
             label = _("Import an amazing mod collection that a friend sent you (or a stranger... do you seriously trust anyone on internet?!) ")
             vbox.append(create_icon_row(icon_name="document-import-ocal-symbolic", tooltip="Import an instance", label=label, on_click=lambda x: self.import_instance()))
-
+            self.set_instance_busy(self.dashboard.game_name in self.dashboard.app.instances_progess)
             return vbox
 
         def on_data_prepared(staging_path, staging_metadata, indexed_mods, conflicts, missing_files_per_mod):
@@ -1155,12 +1154,14 @@ class ModsTab(Gtk.Box):
             print("An export is already in progress")
             return
 
-        self.dashboard.app.begin_import(self.dashboard.game_name)
-        self.export_btn.set_sensitive(False)
-        self.import_btn.set_sensitive(False)
+        self.dashboard.app.begin_import(game_name)
 
         def worker():
-            status = bundle_current_mods(staging_path, game_name, self.dashboard.app.make_progress_cb(game_name))
+            try:
+                status = bundle_current_mods(staging_path, game_name, self.dashboard.app.make_progress_cb(game_name))
+            except Exception as e:
+                status = False
+                print(f"Unable to bundle the current instance: {e}")
             GLib.idle_add(on_export_done, status)
 
         def on_export_done(status: bool):
@@ -1168,8 +1169,6 @@ class ModsTab(Gtk.Box):
                 print(f"Exported instance for {game_name}")
             else:
                 print(f"Error while exporting an instance for {game_name}")
-            self.export_btn.set_sensitive(True)
-            self.import_btn.set_sensitive(True)
             self.dashboard.app.end_import(game_name)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1290,3 +1289,7 @@ class ModsTab(Gtk.Box):
             GLib.idle_add(on_complete_callback, staging_metadata)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def set_instance_busy(self, busy: bool) -> None:
+        for widget in (self.import_btn, self.export_btn, self.update_btn, self.main_content):
+            widget.set_sensitive(busy)

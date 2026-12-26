@@ -9,6 +9,7 @@ import gettext
 from pathlib import Path
 from urllib.parse import unquote
 
+from _pytest.tmpdir import tmp_path
 import yaml
 
 from nomm.core.fomod_manager import parse_fomod_xml
@@ -150,27 +151,40 @@ def prepare_mod_installation(parent, archive_full_path, mod_staging_dir, filenam
     return None
 
 def bundle_current_mods(staging_dir: str, game_name: str, progress_cb: Callable[[int, int]] | None = None) -> bool:
-    files_list = get_all_relative_files(staging_dir)
+    staging_metadata = load_staging_metadata(os.path.join(staging_dir, STAGING_META))
+    installed_mods = staging_metadata["mods"]
+    folders = [info.get("folder_name", info.get("display_name", name)) for name, info in installed_mods.items()]
+    files_list = []
+    for folder in folders:
+        for rel_path in get_all_relative_files(os.path.join(staging_dir, folder)):
+            files_list.append(os.path.join(folder, rel_path))
     export_dir = os.path.join(Path(staging_dir).parent, "Exported Instance")
     zip_path = os.path.join(export_dir, f"{game_name}_instance.nomm")
+    tmp_zip = zip_path + ".part"
 
-    os.makedirs(export_dir, exist_ok=True)
 
-    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_archive:
-        metadata = load_staging_metadata(os.path.join(staging_dir, STAGING_META))
-        new_metadata = cleanup_metadata(metadata)
+    try:
+        os.makedirs(export_dir, exist_ok=True)
+        with zipfile.ZipFile(tmp_zip, 'w', zipfile.ZIP_DEFLATED) as zip_archive:
+            metadata = load_staging_metadata(os.path.join(staging_dir, STAGING_META))
+            new_metadata = cleanup_metadata(metadata)
 
-        files_list = [f for f in files_list if f!=STAGING_META]
-        total_files = len(files_list)
-        sent = 0
-        for i, rel_path in enumerate(files_list):
-            full_path = os.path.join(staging_dir, rel_path)
-            zip_archive.write(full_path, arcname=rel_path)
-            zip_ratio = (i+1) / total_files
-            if progress_cb and ((zip_ratio - sent) >= THROTTLE_RATIO or i == total_files - 1):
-                progress_cb(i+1, total_files)
-                sent = zip_ratio
-        zip_archive.writestr(STAGING_META, yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
+            total_files = len(files_list)
+            sent = 0
+            for i, rel_path in enumerate(files_list):
+                full_path = os.path.join(staging_dir, rel_path)
+                zip_archive.write(full_path, arcname=rel_path)
+                zip_ratio = (i+1) / total_files
+                if progress_cb and ((zip_ratio - sent) >= THROTTLE_RATIO or i == total_files - 1):
+                    progress_cb(i+1, total_files)
+                    sent = zip_ratio
+            zip_archive.writestr(STAGING_META, yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
+        os.replace(tmp_zip, zip_path)
+    except OSError as e:
+        print(f"Export failed: {e}")
+        if os.path.exists(tmp_zip):
+            os.unlink(tmp_zip)
+        return False
     return True
 
 def import_from_archive(source: str, staging_dir: str, deployment_path: str, erase: bool = False, progress_cb: Callable[[int, int]] | None  = None) -> bool:
@@ -234,9 +248,10 @@ def get_game_and_validate_instance(source: str) -> str | None:
     return (result.get("info") or {}).get("game") or None
 
 def cleanup_metadata(metadata: dict) -> dict:
-    '''Pop the timestamp from the metadatas - this is used to set the mods as disabled when a user is importing an instance'''
+    '''Pop the timestamp and the deployment path from the metadatas - this is used to set the mods as disabled when a user is importing an instance'''
     for mod_info in (metadata.get("mods") or {}).values():
         mod_info.pop("enabled_timestamp", None)
+        mod_info.pop("deployment_path", None)
     return metadata
 
 def update_metadatas_deployment_path(deployment_path: str, imported_metadata: dict) -> dict:

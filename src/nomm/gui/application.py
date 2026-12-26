@@ -290,7 +290,7 @@ class Nomm(Adw.Application):
             library.set_import_status(game_name, is_importing)
         current_dashboard = getattr(self, "dashboard", None)
         if current_dashboard is not None and current_dashboard.game_name == game_name:
-            current_dashboard.mods_tab.set_sensitive(not is_importing)
+            current_dashboard.mods_tab.set_instance_busy(is_importing)
             current_dashboard.downloads_tab.set_sensitive(not is_importing)
 
     def begin_import(self, game_name):
