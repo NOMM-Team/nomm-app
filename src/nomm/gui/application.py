@@ -193,7 +193,7 @@ class Nomm(Adw.Application):
         staging_path: str|None = self.user_config.get("staging_path")
         assert staging_path is not None, "already checked"
 
-        def run_import(file_path: str, dest:str, erase: bool, game_name: str):
+        def run_import(file_path: str, dest:str, erase: bool, game_name: str, deployment_path):
             if game_name in self.instances_progress:
                 print("An import is already in progress")
                 return
@@ -202,7 +202,7 @@ class Nomm(Adw.Application):
 
             def worker():
                 try:
-                    status = import_from_archive(file_path, dest, erase=erase, progress_cb= self.make_progress_cb(game_name))
+                    status = import_from_archive(file_path, dest, deployment_path=deployment_path, erase=erase, progress_cb= self.make_progress_cb(game_name))
                 except Exception as e:
                     print(f"Import failed: {e}")
                     status = False
@@ -217,24 +217,46 @@ class Nomm(Adw.Application):
                 return
             print(f"Imported archive to {game_name}")
 
-        def on_choice(choice: str, game_name: str, dest: str):
+        def on_choice(choice: str, game_name: str, dest: str, game_info: dict, targets: list):
+            def on_target(target):
+                if target is None:
+                    return
+                run_import(file_path, dest, erase, game_name, target["path"])
+
             if choice == "cancel":
                 return
             erase =  (choice == "replace")
-            run_import(file_path, dest, erase, game_name)
+
+            if len(targets) > 1:
+                if getattr(self, "dashboard", None) is None or self.dashboard.game_name != game_name:
+                    self.on_game_clicked(game_info)
+                if getattr(self, "dashboard", None) is None or self.dashboard.game_name != game_name:
+                    return
+                self.dashboard.downloads_tab.choose_deployment_path(on_target)
+            else:
+                on_target(targets[0])
 
         def import_with_choice(game_name: str):
+            game_info = next((m for m in self.matches if m["name"] == game_name), None)
+            if game_info is None:
+                print(f"Unable to retrieve the deployment path for {game_name}")
+                return
+            targets = game_info.get("mod_paths", None)
+            if not targets:
+                print(f"No deployment path configured for {game_name}")
+                return
+
             dest = os.path.join(staging_path, game_name)
             metadata = load_staging_metadata(os.path.join(dest, '.staging.nomm.yaml'))
             if metadata.get("mods") or metadata.get("index"):
                 dialog = import_dialog.ImportChoiceDialog(
                     parent=self.win,
                     archive_name=os.path.basename(file_path),
-                    on_choice=lambda choice: on_choice(choice, game_name, dest),
+                    on_choice=lambda choice: on_choice(choice, game_name, dest, game_info, targets),
                 )
                 dialog.present()
             else:
-                on_choice("merge", game_name, dest)
+                on_choice("merge", game_name, dest, game_info, targets)
 
         def on_cancelled():
             pass

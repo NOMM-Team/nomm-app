@@ -1,4 +1,3 @@
-from fnmatch import fnmatch
 import os
 import shutil
 import subprocess
@@ -173,7 +172,7 @@ def bundle_current_mods(staging_dir: str, game_name: str, progress_cb: Callable[
         zip_archive.writestr(".staging.nomm.yaml", yaml.safe_dump(new_metadata, default_flow_style=False, sort_keys=False))
     return True
 
-def import_from_archive(source: str, staging_dir: str, erase: bool = False, progress_cb: Callable[[int, int]] | None  = None) -> bool:
+def import_from_archive(source: str, staging_dir: str, deployment_path: str, erase: bool = False, progress_cb: Callable[[int, int]] | None  = None) -> bool:
     if not Path(source).exists():
         print("Tried to import a file that does not exist")
         return False
@@ -185,17 +184,23 @@ def import_from_archive(source: str, staging_dir: str, erase: bool = False, prog
 
     try:
         with zipfile.ZipFile(source, 'r') as zip_archive:
-            merged = None
+            updated_metadata = None
             staging_metadata_path = os.path.join(staging_dir, '.staging.nomm.yaml')
             if not erase and ".staging.nomm.yaml" in zip_archive.namelist():
                 with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
                     imported_metadata: dict | None = yaml.safe_load(metadata)
-                    merged = merge_instances(imported_metadata, staging_dir)
+                    imported_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
+                    updated_metadata = merge_instances(imported_metadata, staging_dir)
             elif not erase:
                 print("User picked merge but there is no staging metadata - files have been extracted without deleting the directory content")
             else:
                 current_metadata = load_staging_metadata(staging_metadata_path)
                 disable_all_mods(staging_dir, current_metadata)
+
+                if ".staging.nomm.yaml" in zip_archive.namelist():
+                    with zip_archive.open('.staging.nomm.yaml', 'r') as metadata:
+                        imported_metadata = yaml.safe_load(metadata)
+                        updated_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
 
                 for mod_name, mod_info in (current_metadata.get("mods") or {}).items():
                     folder_name = mod_info.get("folder_name", mod_info.get("display_name", mod_name))
@@ -227,8 +232,8 @@ def import_from_archive(source: str, staging_dir: str, erase: bool = False, prog
                     if Path(dest).exists() and os.path.isdir(dest):
                         shutil.rmtree(dest)
                     os.replace(src, dest)
-                if merged is not None:
-                    write_yaml(merged, os.path.join(staging_metadata_path))
+                if updated_metadata is not None:
+                    write_yaml(updated_metadata, os.path.join(staging_metadata_path))
             finally:
                 try:
                     shutil.rmtree(temp_dir)
@@ -285,6 +290,15 @@ def merge_instances(imported_metadata: dict | None, staging_path: str) -> dict |
 
     current_metadata = load_staging_metadata(staging_metadata_path)
     return merge_metadata(imported_metadata, current_metadata)
+
+def update_metadatas_deployment_path(deployment_path: str, imported_metadata: dict | None) -> dict | None:
+    if imported_metadata is None:
+        return None
+    for mods in (imported_metadata.get("mods") or {}).values():
+        mods.pop("deployment_path", None)
+        mods["deployment_path"] = deployment_path
+    return imported_metadata
+
 
 def check_zip_integrity(zip_path:str):
     try:

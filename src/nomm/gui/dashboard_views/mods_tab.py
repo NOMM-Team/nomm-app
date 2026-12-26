@@ -1198,9 +1198,19 @@ class ModsTab(Gtk.Box):
             if choice == "cancel":
                 return
             erase = (choice == "replace")
-            run_import(file_path, dest, erase)
 
-        def run_import(file_path: str, dest, erase:bool) -> None:
+            def on_target(target):
+                if target is None:
+                    return
+                run_import(file_path, dest, erase, target["path"])
+
+            targets = self.dashboard.deployment_targets
+            if len(targets) > 1:
+                self.dashboard.downloads_tab.choose_deployment_path(on_target)
+            else:
+                on_target(targets[0])
+
+        def run_import(file_path: str, dest, erase:bool, deployment_path: str) -> None:
             game_name = self.dashboard.game_name
             if game_name in self.dashboard.app.instances_progress:
                 print("An import is already in progress")
@@ -1210,7 +1220,7 @@ class ModsTab(Gtk.Box):
 
             def worker():
                 try:
-                    success = import_from_archive(file_path, dest, erase=erase, progress_cb=self.dashboard.app.make_progress_cb(game_name))
+                    success = import_from_archive(file_path, dest, deployment_path=deployment_path, erase=erase, progress_cb=self.dashboard.app.make_progress_cb(game_name))
                 except Exception as e:
                     print(f"Import failed: {e}")
                     success = False
@@ -1238,7 +1248,7 @@ class ModsTab(Gtk.Box):
             )
             choice_dialog.present()
         else:
-            run_import(file_path, dest, False)
+            on_choice("merge")
 
     def check_for_mod_updates_async(self, staging_metadata: dict, download_dir: Path, on_complete_callback: Optional[Callable]) -> None:
         def worker():
