@@ -15,7 +15,7 @@ from nomm.core.fomod_manager import parse_fomod_xml
 import rarfile
 
 from nomm.core.tools import convert_size, write_yaml
-from nomm.core.mod_manager import disable_all_mods, load_staging_metadata, merge_metadata
+from nomm.core.mod_manager import completely_uninstall_mod, load_staging_metadata, merge_metadata
 
 _ = gettext.gettext
 # Point rarfile to the bundled binary
@@ -185,56 +185,20 @@ def import_from_archive(source: str, staging_dir: str, deployment_path: str, era
 
     try:
         with zipfile.ZipFile(source, 'r') as zip_archive:
-            updated_metadata = None
             staging_metadata_path = os.path.join(staging_dir, STAGING_META)
-            if not erase and STAGING_META in zip_archive.namelist():
-                with zip_archive.open(STAGING_META, 'r') as metadata:
-                    imported_metadata: dict | None = yaml.safe_load(metadata)
-                    imported_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
-                    updated_metadata = merge_instances(imported_metadata, staging_dir)
-            elif not erase:
-                print("User picked merge but there is no staging metadata - files have been extracted without deleting the directory content")
-            else:
-                current_metadata = load_staging_metadata(staging_metadata_path)
-                disable_all_mods(staging_dir, current_metadata)
-
-                if STAGING_META in zip_archive.namelist():
-                    with zip_archive.open(STAGING_META, 'r') as metadata:
-                        imported_metadata = yaml.safe_load(metadata)
-                        updated_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
-
-                for mod_name, mod_info in (current_metadata.get("mods") or {}).items():
-                    folder_name = mod_info.get("folder_name", mod_info.get("display_name", mod_name))
-                    folder_path = os.path.join(staging_dir, folder_name)
-
-                    if os.path.isdir(folder_path):
-                        shutil.rmtree(folder_path)
-
-                if Path(staging_metadata_path).exists() and os.path.isfile(staging_metadata_path):
-                    os.unlink(staging_metadata_path)
+            current_metadata = load_staging_metadata(staging_metadata_path)
+            imported_metadata = read_archive_metadata(zip_archive)
+            if imported_metadata is None:
+                print("There is no staging metadata in the instance")
+                return False
 
             temp_dir = tempfile.mkdtemp(prefix = os.path.basename(staging_dir + "_temp"), dir = os.path.dirname(staging_dir))
             try:
-                members = zip_archive.infolist()
-                total = len(members)
-                sent = 0
-                for i, member in enumerate(members):
-                    zip_archive.extract(member, temp_dir)
-
-                    # Callback + throttle
-                    ext_ratio = (i+1) / total
-                    if progress_cb and ((ext_ratio - sent) >= THROTTLE_RATIO or i == total - 1):
-                        progress_cb(i+1, total)
-                        sent = ext_ratio
-                # Apply the extraction into the desired directory
-                for f in os.listdir(temp_dir):
-                    dest = os.path.join(staging_dir, f)
-                    src = os.path.join(temp_dir, f)
-                    if Path(dest).exists() and os.path.isdir(dest):
-                        shutil.rmtree(dest)
-                    os.replace(src, dest)
-                if updated_metadata is not None:
-                    write_yaml(updated_metadata, os.path.join(staging_metadata_path))
+                extract_to_temp(zip_archive, temp_dir, progress_cb)
+                updated_metadata = prepare_instance_deployment(imported_metadata, current_metadata, staging_dir, deployment_path, erase)
+                move_temp_into_staging(staging_dir, temp_dir)
+                if not write_yaml(updated_metadata, staging_metadata_path):
+                    return False
             finally:
                 try:
                     shutil.rmtree(temp_dir)
@@ -259,21 +223,15 @@ def get_game_and_validate_instance(source: str) -> str | None:
     # staging metadata and trigger the game selection
     try:
         with zipfile.ZipFile(src_path, 'r') as zip_archive:
-            if STAGING_META not in zip_archive.namelist():
-                print("This archive is not compatible with Nomm")
-                return None
-            with zip_archive.open(STAGING_META, 'r') as metadata:
-                result: dict | None = yaml.safe_load(metadata)
-                if not result:
-                    return None
-
+            result = read_archive_metadata(zip_archive)
     except (zipfile.BadZipFile, yaml.YAMLError) as e:
         print(f"Invalid instance archive: {e}")
         return None
 
-    info = result.get("info") if isinstance(result, dict) else None
-    game = info.get("game") if isinstance(info, dict) else None
-    return game or None
+    if result is None:
+        print("This archive is not compatible with Nomm")
+        return None
+    return (result.get("info") or {}).get("game") or None
 
 def cleanup_metadata(metadata: dict) -> dict:
     '''Pop the timestamp from the metadatas - this is used to set the mods as disabled when a user is importing an instance'''
@@ -281,25 +239,10 @@ def cleanup_metadata(metadata: dict) -> dict:
         mod_info.pop("enabled_timestamp", None)
     return metadata
 
-def merge_instances(imported_metadata: dict | None, staging_path: str) -> dict | None:
-    staging_metadata_path = os.path.join(staging_path, STAGING_META)
-    current_metadata = load_staging_metadata(staging_metadata_path)
-    if not imported_metadata:
-        return None
-
-    disable_all_mods(staging_path, current_metadata)
-
-    current_metadata = load_staging_metadata(staging_metadata_path)
-    return merge_metadata(imported_metadata, current_metadata)
-
-def update_metadatas_deployment_path(deployment_path: str, imported_metadata: dict | None) -> dict | None:
-    if imported_metadata is None:
-        return None
-    for mods in (imported_metadata.get("mods") or {}).values():
-        mods.pop("deployment_path", None)
-        mods["deployment_path"] = deployment_path
+def update_metadatas_deployment_path(deployment_path: str, imported_metadata: dict) -> dict:
+    for mod_info in (imported_metadata.get("mods") or {}).values():
+        mod_info["deployment_path"] = deployment_path
     return imported_metadata
-
 
 def check_zip_integrity(zip_path:str):
     try:
@@ -329,3 +272,51 @@ def check_disk_space(src : str, staging_dir: str) -> bool:
         print(f"Not enough free disk space: missing {missing_space}")
         return False
     return True
+
+def read_archive_metadata(zip_archive: zipfile.ZipFile) -> dict | None:
+    if STAGING_META not in zip_archive.namelist():
+        return None
+    with zip_archive.open(STAGING_META) as m:
+        metadata = yaml.safe_load(m)
+    return metadata if isinstance(metadata, dict) else None
+
+def move_temp_into_staging(staging_dir: str, temp_dir: str):
+    # Apply the extraction into the desired directory
+    for f in os.listdir(temp_dir):
+        dest = os.path.join(staging_dir, f)
+        src = os.path.join(temp_dir, f)
+        if os.path.isdir(dest):
+            shutil.rmtree(dest)
+        os.replace(src, dest)
+
+def extract_to_temp(zip_archive: zipfile.ZipFile, temp_dir: str, progress_cb: Callable[[int, int]] | None = None):
+    members = [f for f in zip_archive.infolist() if f.filename != STAGING_META]
+    total = len(members)
+    sent = 0
+    for i, member in enumerate(members):
+        zip_archive.extract(member, temp_dir)
+
+        # Callback + throttle
+        ext_ratio = (i+1) / total
+        if progress_cb and ((ext_ratio - sent) >= THROTTLE_RATIO or i == total - 1):
+            progress_cb(i+1, total)
+            sent = ext_ratio
+
+def prepare_instance_deployment(imported_metadata: dict, current_metadata: dict, staging_dir: str, deployment_path: str, erase: bool = False) -> dict:
+    imported_metadata = update_metadatas_deployment_path(deployment_path, imported_metadata)
+    current_mods = current_metadata["mods"]
+    imported_mods = imported_metadata.get("mods") or {}
+    if erase:
+        mods_to_remove = current_mods
+    else:
+        mods_to_remove = {name: info for name, info in current_mods.items() if name in imported_mods}
+
+    for mod_name, mod_info in mods_to_remove.items():
+        folder_name = mod_info.get("folder_name", mod_info.get("display_name", mod_name))
+        completely_uninstall_mod(os.path.join(staging_dir, folder_name), mod_info.get("deployment_path", ""), mod_info.get("mod_files", []))
+
+    if erase:
+        updated_metadata = imported_metadata
+    else:
+        updated_metadata = merge_metadata(imported_metadata, current_metadata)
+    return updated_metadata

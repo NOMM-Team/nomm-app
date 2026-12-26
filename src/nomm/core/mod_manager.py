@@ -479,14 +479,3 @@ def load_downloaded_mod_ids(yaml_path: str | os.PathLike | None) -> set[str]:
         if entry.get("mod_id"):
             downloaded_ids.add(str(entry["mod_id"]).strip())
     return downloaded_ids
-
-def disable_all_mods(staging_path: str, current_metadata: dict | None = None):
-    if current_metadata is None:
-        current_metadata = load_staging_metadata(os.path.join(staging_path, '.staging.nomm.yaml'))
-
-    deployment_map= build_deployment_map(current_metadata)
-    enabled_mods = [name for name, info in current_metadata["mods"].items() if "enabled_timestamp" in info]
-    for mod_name in enabled_mods:
-        output = toggle_mod_state(mod_name=mod_name, mod_files=[], state=False, staging_dir=staging_path, deployment_map=deployment_map)
-        if output is not False and output["success"]:
-            deployment_map = output["deployment_map"]
