@@ -64,6 +64,8 @@ modules:
       - install -d /app/share/nomm
       - cp src/nomm/*.yaml /app/bin/
       - cp release_bites.yaml /app/bin/
+      # MIME Type
+      - install -D build/flatpak/moe.nomm.Nomm.xml /app/share/mime/packages/moe.nomm.Nomm.xml
       # Copy assets
       - cp -r assets /app/share/nomm/assets
       # Localisation

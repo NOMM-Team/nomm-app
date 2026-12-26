@@ -42,6 +42,13 @@ class GameDashboard(Gtk.Box):
         self.currently_toggling = set()
         self.currently_installing = set()
         self.downloader = application.downloader
+        self.progress_bar = Gtk.ProgressBar(show_text=False)
+        self.progress_bar.set_hexpand(True)
+        self.progress_bar.set_visible(False)
+
+        progress = self.app.instances_progress.get(self.game_name)
+        if progress is not None:
+            self.update_instance_progress(progress["done"], progress["total"])
 
         # UI preconfiguration
         self.current_filter = "all"
@@ -175,6 +182,11 @@ class GameDashboard(Gtk.Box):
         self.update_indicators()
 
         footer = Gtk.CenterBox(margin_start=40, margin_end=40, margin_top=10)
+        footer.set_center_widget(self.progress_bar)
+        footer.set_margin_top(8)
+        footer.set_margin_bottom(8)
+        footer.set_margin_start(12)
+        footer.set_margin_end(12)
 
         main_layout.append(footer)
         self.append(main_layout)
@@ -202,8 +214,9 @@ class GameDashboard(Gtk.Box):
     def create_downloads_page(self):
         if self.view_stack.get_child_by_name("downloads"):
             self.view_stack.remove(self.view_stack.get_child_by_name("downloads"))
-
         self.downloads_tab = DownloadsTab(self, self.downloader)
+        if self.game_name in self.app.instances_progress:
+            self.downloads_tab.set_sensitive(False)
         self.view_stack.add_named(self.downloads_tab, "downloads")
 
     def create_tools_page(self):
@@ -278,3 +291,11 @@ class GameDashboard(Gtk.Box):
                 webbrowser.open(f"heroic://launch/epic/{self.app_id}")
 
     def launch(self): self.present()
+
+    def update_instance_progress(self, done:int, total:int):
+        if total > 0:
+            self.progress_bar.set_fraction(done / total)
+            self.progress_bar.set_text(f"{done}/{total}")
+        else:
+            self.progress_bar.set_fraction(0)
+        self.progress_bar.set_visible(True)

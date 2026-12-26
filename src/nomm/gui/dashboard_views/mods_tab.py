@@ -20,6 +20,9 @@ from nomm.gui.ui_builders import create_icon_button, create_icon_row
 from nomm.gui.text_window import TextWindow
 from nomm.gui.dashboard_views.mod_browser import ModBrowserWindow
 from typing import Optional, Callable
+from nomm.core.archive_manager import bundle_current_mods, import_from_archive
+from nomm.gui.app_views import import_dialog
+from src.nomm.gui import dashboard
 
 _ = gettext.gettext
 ngettext = gettext.ngettext
@@ -66,7 +69,7 @@ class ModsTab(Gtk.Box):
             on_click=lambda x: webbrowser.open(f"file://{self.dashboard.staging_path}")
         )
 
-        update_btn = create_icon_button(
+        self.update_btn = create_icon_button(
             icon_name="refresh-mods-symbolic",
             tooltip=_("Refresh Metadata & Check for updates\n"
                       "This will replace all current mod metadata with fresh data coming straight from the modding platform."),
@@ -96,13 +99,19 @@ class ModsTab(Gtk.Box):
             tooltip=_("Get more mods from available mod platforms"),
             on_click=lambda x: browser.present(),
         )
-        browser_btn.set_hexpand(True)
+
+        self.import_btn = create_icon_button(icon_name="document-import-ocal-symbolic", tooltip=_("Import an instance from an archive"), on_click=lambda x: self.import_instance())
+
+        self.export_btn = create_icon_button(icon_name="document-export-ocal-symbolic", tooltip=_("Export your instance to share it with a friend"), on_click=lambda x: self.export_instance())
+        self.export_btn.set_hexpand(True)
 
         # Add all the buttons
+        self.action_bar.append(self.export_btn)
+        self.action_bar.append(self.import_btn)
         self.action_bar.append(browser_btn)
         self.action_bar.append(wiki_btn)
         self.action_bar.append(folder_btn)
-        self.action_bar.append(update_btn)
+        self.action_bar.append(self.update_btn)
 
         if dashboard.platform in ["steam", "heroic-gog", "heroic-epic"]:
             launch_btn = create_icon_button(
@@ -834,6 +843,9 @@ class ModsTab(Gtk.Box):
                 on_click=lambda x: self.dashboard.dl_tab_btn.set_active(True)
             ))
 
+            label = _("Import an amazing mod collection that a friend sent you (or a stranger... do you seriously trust anyone on internet?!) ")
+            vbox.append(create_icon_row(icon_name="document-import-ocal-symbolic", tooltip="Import an instance", label=label, on_click=lambda x: self.import_instance()))
+            self.set_instance_busy(self.dashboard.game_name in self.dashboard.app.instances_progess)
             return vbox
 
         def on_data_prepared(staging_path, staging_metadata, indexed_mods, conflicts, missing_files_per_mod):
@@ -1135,6 +1147,108 @@ class ModsTab(Gtk.Box):
 
         self.check_for_mod_updates_async(staging_metadata, Path(self.dashboard.downloads_path), on_updates_checked)
 
+    def export_instance(self) -> None:
+        staging_path = self.dashboard.staging_path
+        game_name = self.dashboard.game_name
+        if game_name in self.dashboard.app.instances_progress:
+            print("An export is already in progress")
+            return
+
+        self.dashboard.app.begin_import(game_name)
+
+        def worker():
+            try:
+                status = bundle_current_mods(staging_path, game_name, self.dashboard.app.make_progress_cb(game_name))
+            except Exception as e:
+                status = False
+                print(f"Unable to bundle the current instance: {e}")
+            GLib.idle_add(on_export_done, status)
+
+        def on_export_done(status: bool):
+            if status:
+                print(f"Exported instance for {game_name}")
+            else:
+                print(f"Error while exporting an instance for {game_name}")
+            self.dashboard.app.end_import(game_name)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def import_instance(self) -> None:
+        if self.dashboard.game_name in self.dashboard.app.instances_progress:
+            print("An import is already in progress")
+            return
+
+        dialog = Gtk.FileChooserDialog(title=_("Select an instance"), transient_for=self.get_root(), action=Gtk.FileChooserAction.OPEN)
+        dialog.add_button("_Import", Gtk.ResponseType.ACCEPT)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+
+        def on_file_open_response(native, response):
+            if response == Gtk.ResponseType.ACCEPT:
+                self.choose_import_type(native.get_file().get_path())
+            dialog.destroy()
+
+        dialog.connect("response", on_file_open_response)
+        dialog.show()
+
+    def choose_import_type(self, file_path: str) -> None:
+        dest = self.dashboard.staging_path
+
+        def on_choice(choice: str):
+            if choice == "cancel":
+                return
+            erase = (choice == "replace")
+
+            def on_target(target):
+                if target is None:
+                    return
+                run_import(file_path, dest, erase, target["path"])
+
+            targets = self.dashboard.deployment_targets
+            if len(targets) > 1:
+                self.dashboard.downloads_tab.choose_deployment_path(on_target)
+            else:
+                on_target(targets[0])
+
+        def run_import(file_path: str, dest, erase:bool, deployment_path: str) -> None:
+            game_name = self.dashboard.game_name
+            if game_name in self.dashboard.app.instances_progress:
+                print("An import is already in progress")
+                return
+
+            self.dashboard.app.begin_import(game_name)
+
+            def worker():
+                try:
+                    success = import_from_archive(file_path, dest, deployment_path=deployment_path, erase=erase, progress_cb=self.dashboard.app.make_progress_cb(game_name))
+                except Exception as e:
+                    print(f"Import failed: {e}")
+                    success = False
+                GLib.idle_add(on_import_done, success)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def on_import_done(status: bool):
+            self.dashboard.app.end_import(self.dashboard.game_name)
+            if not status:
+                print(f"Unable to import archive to {self.dashboard.game_name}")
+                return
+            print(f"Imported archive to {self.dashboard.game_name}")
+
+            new_staging = load_staging_metadata(self.dashboard.staging_metadata_path)
+            self.deployment_map = build_deployment_map(new_staging)
+            self.populate_list()
+
+        metadata = load_staging_metadata(self.dashboard.staging_metadata_path)
+        if metadata.get("mods") or metadata.get("index"):
+            choice_dialog = import_dialog.ImportChoiceDialog(
+                parent=self.get_root(),
+                archive_name=os.path.basename(file_path),
+                on_choice=on_choice,
+            )
+            choice_dialog.present()
+        else:
+            on_choice("merge")
+
     def check_for_mod_updates_async(self, staging_metadata: dict, download_dir: Path, on_complete_callback: Optional[Callable]) -> None:
         def worker():
             print("Checking for updates in background...")
@@ -1175,3 +1289,7 @@ class ModsTab(Gtk.Box):
             GLib.idle_add(on_complete_callback, staging_metadata)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def set_instance_busy(self, busy: bool) -> None:
+        for widget in (self.import_btn, self.export_btn, self.update_btn, self.main_content):
+            widget.set_sensitive(busy)

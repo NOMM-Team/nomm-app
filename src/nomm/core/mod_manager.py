@@ -283,14 +283,14 @@ def apply_deployment_map_changes(staging_dir: str, dest_dir: str, changes: dict,
     return True
 
 
-def toggle_mod_state(mod_name: str, mod_files: list, state: bool, staging_dir: str, deployment_map: list) -> dict:
+def toggle_mod_state(mod_name: str, mod_files: list, state: bool, staging_dir: str, deployment_map: dict) -> dict:
     staging_meta_path = os.path.join(staging_dir, ".staging.nomm.yaml")
 
     with meta_lock:
         staging_metadata = load_staging_metadata(staging_meta_path)
 
         if not staging_metadata or mod_name not in staging_metadata.get("mods", {}):
-            return False
+            return {'success': False, 'deployment_map': deployment_map}
 
         mod_info = staging_metadata["mods"][mod_name]
         dest_dir = mod_info["deployment_path"]
@@ -371,6 +371,13 @@ def load_staging_metadata(path: str) -> dict:
 
     return data
 
+def merge_metadata(imported_metadata: dict, current_metadata: dict) -> dict:
+    current_metadata["mods"].update(imported_metadata.get("mods") or {})
+    current_metadata["info"].update(imported_metadata.get("info") or {})
+    for mod_info in imported_metadata.get("index") or []:
+        if mod_info not in current_metadata["index"]:
+            current_metadata["index"].append(mod_info)
+    return current_metadata
 
 # Removes the mod from the staging metadata -- metadata allows to list mods that are installed
 def remove_mod_from_metadata(path: str, mod_name: str) -> bool:

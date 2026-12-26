@@ -17,6 +17,7 @@ class LibraryView(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.app = app
         self.matches = matches
+        self.cards= {}
 
         self.append(Adw.HeaderBar())
 
@@ -232,3 +233,8 @@ class LibraryView(Gtk.Box):
         img.set_pixel_size(128)
         b.append(img)
         return b
+
+    def set_import_status(self, game_name, importing: bool):
+        card = self.cards.get(game_name)
+        if card:
+            card.set_sensitive(not importing)
